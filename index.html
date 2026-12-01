@@ -294,7 +294,8 @@ main#appMain{min-width:0}
   <div class="cal-list" id="calendarList"></div>
   <button class="secondary addcal" id="addCalendar">＋ Aggiungi calendario</button>
   <button class="secondary addcal" id="googleConnectBtn" style="margin-top:9px">Collega Google Calendar</button>
-  <div class="notice" id="googleCalendarNotice">Collega il tuo account Google per preparare la sincronizzazione del calendario.</div>
+  <button class="secondary addcal" id="googleSyncBtn" style="margin-top:8px">Sincronizza ora</button>
+  <div class="notice" id="googleCalendarNotice">Collega Google Calendar per sincronizzare gli appuntamenti in entrambe le direzioni.</div>
   <div style="height:18px"></div>
 
   <div class="notice">Versione 1.2 · Accesso account disponibile; sincronizzazione calendari in fase di completamento.</div>
@@ -367,10 +368,66 @@ function cloudLocalDate(isoValue){
  const v=Object.fromEntries(parts.map(p=>[p.type,p.value]));
  return {date:v.year+'-'+v.month+'-'+v.day,time:v.hour+':'+v.minute};
 }
+async function pullCloudEvents(){
+ const {data:allEvents,error:eventErr}=await supabaseClient.from('events').select('*').order('starts_at');
+ if(eventErr)throw eventErr;
+ const allowedIds=new Set(calendars.map(c=>c.cloudId).filter(Boolean));
+ const remoteEvents=(allEvents||[]).filter(x=>allowedIds.has(x.calendar_id));
+ const remoteIds=new Set(remoteEvents.map(x=>x.id));
+ events=events.filter(e=>!e.cloudId||!allowedIds.has(calendars.find(c=>c.id===e.calendarId)?.cloudId)||remoteIds.has(e.cloudId));
+ for(const ev of remoteEvents){
+  const c=calendars.find(x=>x.cloudId===ev.calendar_id);
+  if(!c)continue;
+  const dt=cloudLocalDate(ev.starts_at);
+  const existing=events.find(x=>x.cloudId===ev.id);
+  const duration=ev.ends_at?Math.max(5,Math.round((new Date(ev.ends_at)-new Date(ev.starts_at))/60000)):60;
+  const item={id:ev.id,cloudId:ev.id,title:ev.title,date:dt.date,time:dt.time,durationMinutes:duration,calendarId:c.id,notes:ev.description||''};
+  if(existing)Object.assign(existing,item);else events.push(item);
+ }
+ localStorage.setItem('genia_events',JSON.stringify(events));
+ render();
+}
+let googleSyncBusy=false;
+async function syncGoogleCalendar(showResult=false){
+ if(!currentUser||!supabaseClient||googleSyncBusy)return;
+ googleSyncBusy=true;
+ const btn=$('googleSyncBtn');
+ if(btn){btn.disabled=true;btn.textContent='Sincronizzazione…';}
+ try{
+  $('googleCalendarNotice').textContent='Sincronizzazione Google in corso…';
+  const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
+  if(sessionError||!session?.access_token)throw new Error('Sessione Genia non valida. Accedi nuovamente.');
+  const response=await fetch(SUPABASE_URL+'/functions/v1/google-calendar-sync',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},
+   body:JSON.stringify({})
+  });
+  const result=await response.json().catch(()=>({}));
+  if(response.status===409){
+   $('googleCalendarNotice').textContent='Google non è ancora collegato. Premi “Collega Google Calendar”.';
+   return;
+  }
+  if(!response.ok||!result.ok)throw new Error(result.error||'Sincronizzazione Google non riuscita.');
+  await pullCloudEvents();
+  const total=Number(result.imported||0)+Number(result.updated_from_google||0)+Number(result.uploaded||0)+Number(result.updated_in_google||0);
+  const stamp=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+  $('googleCalendarNotice').textContent='Sincronizzato alle '+stamp+'. Importati: '+result.imported+' · Inviati a Google: '+result.uploaded+' · Aggiornati: '+(Number(result.updated_from_google||0)+Number(result.updated_in_google||0))+'.';
+  $('accountStatus').textContent=currentUser.email+' · Google sincronizzato';
+  if(showResult)alert('Sincronizzazione completata. Nuovi da Google: '+result.imported+'. Inviati a Google: '+result.uploaded+'. Modifiche aggiornate: '+(Number(result.updated_from_google||0)+Number(result.updated_in_google||0))+'.');
+ }catch(err){
+  $('googleCalendarNotice').textContent='Errore sincronizzazione: '+(err.message||'riprova più tardi');
+  console.error('Genia Google sync:',err);
+  if(showResult)alert(err.message||'Errore durante la sincronizzazione Google.');
+ }finally{
+  googleSyncBusy=false;
+  if(btn){btn.disabled=false;btn.textContent='Sincronizza ora';}
+ }
+}
 async function syncLocalToCloud(){
- if(!currentUser) return;
+ if(!currentUser)return;
  if(cloudSyncBusy){cloudSyncPending=true;return;}
  cloudSyncBusy=true;
+ let rerun=false;
  try{
   const {data:remoteCals,error:calErr}=await supabaseClient.from('calendars').select('*');
   if(calErr)throw calErr;
@@ -391,7 +448,9 @@ async function syncLocalToCloud(){
   for(const e of events){
    const c=calendars.find(x=>x.id===e.calendarId);
    if(!c?.cloudId)continue;
-   const row={calendar_id:c.cloudId,created_by:currentUser.id,title:e.title,description:e.notes||null,starts_at:localDateTime(e.date,e.time),timezone:'Europe/Rome',all_day:false};
+   const start=localDateTime(e.date,e.time);
+   const duration=Math.max(5,Math.min(1440,Number(e.durationMinutes)||60));
+   const row={calendar_id:c.cloudId,created_by:currentUser.id,title:e.title,description:e.notes||null,starts_at:start,ends_at:new Date(new Date(start).getTime()+duration*60000).toISOString(),timezone:'Europe/Rome',all_day:false};
    let result;
    if(e.cloudId) result=await supabaseClient.from('events').upsert({...row,id:e.cloudId}).select().single();
    else result=await supabaseClient.from('events').insert(row).select().single();
@@ -400,28 +459,17 @@ async function syncLocalToCloud(){
   }
   localStorage.setItem('genia_calendars',JSON.stringify(calendars));
   localStorage.setItem('genia_events',JSON.stringify(events));
-  const {data:allEvents,error:eventErr}=await supabaseClient.from('events').select('*').order('starts_at');
-  if(eventErr)throw eventErr;
-  const allowedIds=new Set((remoteCals||[]).map(c=>c.id)); calendars.forEach(c=>allowedIds.add(c.cloudId));
-  for(const ev of (allEvents||[]).filter(x=>allowedIds.has(x.calendar_id))){
-   const c=calendars.find(x=>x.cloudId===ev.calendar_id);
-   if(!c)continue;
-   const dt=cloudLocalDate(ev.starts_at);
-   const existing=events.find(x=>x.cloudId===ev.id);
-   const item={id:ev.id,cloudId:ev.id,title:ev.title,date:dt.date,time:dt.time,calendarId:c.id,notes:ev.description||''};
-   if(existing)Object.assign(existing,item);else events.push(item);
-  }
-  localStorage.setItem('genia_calendars',JSON.stringify(calendars));
-  localStorage.setItem('genia_events',JSON.stringify(events));
-  render();
+  await pullCloudEvents();
   $('accountStatus').textContent=currentUser.email+' · sincronizzato';
  }catch(err){
   $('accountStatus').textContent=currentUser.email+' · errore sincronizzazione';
   console.error('Genia cloud sync:',err);
  }finally{
   cloudSyncBusy=false;
-  if(cloudSyncPending && currentUser){cloudSyncPending=false;Promise.resolve().then(()=>syncLocalToCloud());}
+  if(cloudSyncPending && currentUser){cloudSyncPending=false;rerun=true;}
  }
+ if(rerun)await syncLocalToCloud();
+ else await syncGoogleCalendar(false);
 }
 async function bootstrapCloud(user){
  if(!user || cloudUserId===user.id)return;
@@ -493,6 +541,7 @@ $('googleConnectBtn').addEventListener('click',async()=>{
   btn.disabled=false;btn.textContent='Collega Google Calendar';
  }
 });
+$('googleSyncBtn').addEventListener('click',()=>syncGoogleCalendar(true));
 $('logoutBtn').addEventListener('click',async()=>{
  if(supabaseClient) await supabaseClient.auth.signOut();
  currentUser=null;cloudUserId=null;cloudSyncPending=false;$('appMain').hidden=true;$('authScreen').hidden=false;
@@ -500,7 +549,7 @@ $('logoutBtn').addEventListener('click',async()=>{
 });
 const googleOAuthParams=new URLSearchParams(window.location.search);
 if(googleOAuthParams.get('google_calendar')==='connected'){
- alert('Account Google autorizzato correttamente. La sincronizzazione degli eventi verrà attivata nel passaggio successivo.');
+ $('googleCalendarNotice').textContent='Account Google autorizzato. Avvio della prima sincronizzazione…';
  history.replaceState({},document.title,window.location.pathname);
 }else if(googleOAuthParams.get('google_calendar')==='error'){
  alert('Collegamento Google non completato: '+(googleOAuthParams.get('message')||'riprova tra poco'));
@@ -564,7 +613,7 @@ function renderEventList(){
  $('eventList').innerHTML=list.length?list.map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return `<div class="eventrow"><div><b>${esc(e.time||'')} ${esc(e.title)}</b><span class="muted">${eventDuration(e)} min · ${esc(c?.name||'')} ${e.notes?'· '+esc(e.notes):''}</span></div><button class="ghost" data-edit="${e.id}" title="Modifica">✎</button><button class="ghost" data-delete="${e.id}" title="Elimina">✕</button></div>`}).join(''):'<div class="empty">Nessun impegno per questo giorno.</div>';
  renderDailyLoad();
  document.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>editEvent(b.dataset.edit)));
- document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',()=>{if(confirm('Eliminare questo appuntamento?')){const removed=events.find(e=>e.id===b.dataset.delete);events=events.filter(e=>e.id!==b.dataset.delete);if(currentUser&&removed?.cloudId)supabaseClient.from('events').delete().eq('id',removed.cloudId);save();render()}}));
+ document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(confirm('Eliminare questo appuntamento?')){const removed=events.find(e=>e.id===b.dataset.delete);if(currentUser&&removed?.cloudId){const {error}=await supabaseClient.from('events').delete().eq('id',removed.cloudId);if(error){alert('Non è stato possibile eliminare l’impegno dal cloud: '+error.message);return;}}events=events.filter(e=>e.id!==b.dataset.delete);save();render()}}));
 }
 let editingEventId=null;
 function openForm(){editingEventId=null;$('formTitle').textContent='Aggiungi un impegno';$('eventName').value='';$('eventDate').value=selected;$('eventTime').value='09:00';$('eventDuration').value='60';$('eventNotes').value='';$('eventName').focus();}
