@@ -949,9 +949,26 @@ function renderBirthdays(){
  const list=$('birthdayList');if(!list)return;
  if(!birthdays.length){list.innerHTML='<div class="empty">Nessun compleanno inserito.</div>';return;}
  list.innerHTML=birthdays.slice().sort((a,b)=>(a.birth_date||'').slice(5).localeCompare((b.birth_date||'').slice(5))).map(b=>{
-  const date=new Date(b.birth_date+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'});
-  return '<div class="birthday-row"><div><strong>'+esc([b.first_name,b.last_name].filter(Boolean).join(' '))+'</strong><small>'+date+(b.phone?' · '+esc(b.phone):'')+'</small></div><div class="birthday-actions"><button type="button" class="ghost" data-birthday-edit="'+esc(b.id)+'" aria-label="Modifica compleanno">✎</button><button type="button" class="ghost" data-birthday-delete="'+esc(b.id)+'" aria-label="Elimina compleanno">×</button></div></div>';
+  const date=b.birth_date?new Date(b.birth_date+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'}):'Data non impostata';
+  return '<div class="birthday-row"><div><strong>'+esc([b.first_name,b.last_name].filter(Boolean).join(' '))+'</strong><small>'+date+(b.phone?' · '+esc(b.phone):'')+'</small></div><div class="birthday-actions"><button type="button" class="ghost" data-birthday-edit="'+esc(b.id)+'" aria-label="Modifica compleanno" title="Modifica compleanno">✎ Modifica</button><button type="button" class="ghost" data-birthday-delete="'+esc(b.id)+'" aria-label="Elimina compleanno" title="Elimina compleanno">× Elimina</button></div></div>';
  }).join('');
+ // Associa i comandi direttamente ai pulsanti appena creati: funziona anche dopo ogni aggiornamento della lista.
+ list.querySelectorAll('button[data-birthday-edit]').forEach(button=>button.addEventListener('click',()=>{
+  const birthday=birthdays.find(x=>String(x.id)===button.dataset.birthdayEdit);
+  if(birthday)openBirthdayForm(birthday);
+ }));
+ list.querySelectorAll('button[data-birthday-delete]').forEach(button=>button.addEventListener('click',async()=>{
+  const birthday=birthdays.find(x=>String(x.id)===button.dataset.birthdayDelete);
+  if(!birthday)return;
+  if(!confirm('Eliminare il compleanno di '+birthday.first_name+'?'))return;
+  if(currentUser&&supabaseClient){
+   const {error}=await supabaseClient.from('birthdays').delete().eq('id',birthday.cloudId||birthday.id).eq('user_id',currentUser.id);
+   if(error){alert('Non è stato possibile eliminare il compleanno: '+error.message);return;}
+  }
+  birthdays=birthdays.filter(x=>String(x.id)!==String(birthday.id));
+  localStorage.setItem(birthdayStorageKey(),JSON.stringify(birthdays));
+  renderBirthdays();render();
+ }));
 }
 function openBirthdayForm(b=null){
  editingBirthdayId=b?.id||null;
@@ -985,16 +1002,7 @@ $('birthdayForm').addEventListener('submit',async e=>{
  localStorage.setItem(birthdayStorageKey(),JSON.stringify(birthdays));
  closeBirthdayForm();renderBirthdays();render();
 });
-$('birthdayList').addEventListener('click',async e=>{
- const edit=e.target.closest('[data-birthday-edit]'),del=e.target.closest('[data-birthday-delete]');
- if(edit){const b=birthdays.find(x=>x.id===edit.dataset.birthdayEdit);if(b)openBirthdayForm(b);}
- if(del){
-  const b=birthdays.find(x=>x.id===del.dataset.birthdayDelete);if(!b)return;
-  if(!confirm('Eliminare il compleanno di '+b.first_name+'?'))return;
-  if(currentUser&&supabaseClient){const {error}=await supabaseClient.from('birthdays').delete().eq('id',b.id).eq('user_id',currentUser.id);if(error){alert('Non è stato possibile eliminare il compleanno: '+error.message);return;}}
-  birthdays=birthdays.filter(x=>x.id!==b.id);localStorage.setItem(birthdayStorageKey(),JSON.stringify(birthdays));renderBirthdays();render();
- }
-});
+
 $('pickBirthdayContact').addEventListener('click',async()=>{
  if(!navigator.contacts?.select){alert('La selezione dalla rubrica non è supportata da questo browser. Puoi inserire il numero manualmente.');return;}
  try{const contacts=await navigator.contacts.select(['name','tel'],{multiple:false});if(contacts?.length){$('birthdayFirstName').value=contacts[0].name?.[0]||'';$('birthdayPhone').value=contacts[0].tel?.[0]||'';}}
