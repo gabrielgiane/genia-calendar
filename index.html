@@ -263,7 +263,7 @@ main#appMain{min-width:0}
 .calendar-item{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .cal-main{display:flex;align-items:center;gap:9px;min-width:0;flex:1;margin:0;font-size:14px;color:inherit;font-weight:400}
 .cal-actions{display:flex;align-items:center;gap:0}
-.cal-actions button{min-height:36px;min-width:34px;padding:5px 8px;font-size:16px}
+.cal-actions button{min-height:40px;min-width:40px;padding:6px 9px;font-size:18px;touch-action:manipulation}
 .cal-actions button[data-cal-delete]{min-width:40px;min-height:40px;font-size:23px;font-weight:700;color:#b42318;border-radius:10px;background:#fff1f0}
 .cal-actions button[data-cal-delete]:hover{background:#ffe2df}
 .cal-actions button:disabled{opacity:.25;cursor:not-allowed}
@@ -671,8 +671,9 @@ function save(){
  if(currentUser)syncLocalToCloud();
 }
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function isProtectedCalendar(c){return !!c&&(c.id==='holidays'||['google calendar','festività'].includes(String(c.name||'').trim().toLocaleLowerCase('it-IT')))}
 function renderCalendars(){
- $('calendarList').innerHTML=calendars.map((c,i)=>`<div class="cal calendar-item"><label class="cal-main"><input type="checkbox" data-cal="${c.id}" ${visible.has(c.id)?'checked':''}><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span></label><div class="cal-actions"><button type="button" class="ghost" data-cal-up="${c.id}" title="Sposta in alto" ${i===0?'disabled':''}>↑</button><button type="button" class="ghost" data-cal-down="${c.id}" title="Sposta in basso" ${i===calendars.length-1?'disabled':''}>↓</button><button type="button" class="ghost" data-cal-edit="${c.id}" title="Modifica nome e colore" ${['personal','holidays'].includes(c.id)?'disabled':''}>✎</button><button type="button" class="ghost" data-cal-delete="${c.id}" title="Elimina calendario ${esc(c.name)}" aria-label="Elimina calendario ${esc(c.name)}" ${['personal','holidays'].includes(c.id)?'disabled':''}>×</button></div></div>`).join('');
+ $('calendarList').innerHTML=calendars.map((c,i)=>`<div class="cal calendar-item"><label class="cal-main"><input type="checkbox" data-cal="${c.id}" ${visible.has(c.id)?'checked':''}><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span></label><div class="cal-actions"><button type="button" class="ghost" data-cal-up="${c.id}" title="Sposta in alto" ${i===0?'disabled':''}>↑</button><button type="button" class="ghost" data-cal-down="${c.id}" title="Sposta in basso" ${i===calendars.length-1?'disabled':''}>↓</button><button type="button" class="ghost" data-cal-edit="${c.id}" title="Modifica nome e colore" ${isProtectedCalendar(c)?'disabled':''}>✎</button><button type="button" class="ghost" data-cal-delete="${c.id}" title="Elimina calendario ${esc(c.name)}" aria-label="Elimina calendario ${esc(c.name)}" ${isProtectedCalendar(c)?'disabled':''}>×</button></div></div>`).join('');
  $('eventCalendar').innerHTML=calendars.filter(c=>c.id!=='holidays').map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
  document.querySelectorAll('[data-cal]').forEach(el=>el.addEventListener('change',()=>{el.checked?visible.add(el.dataset.cal):visible.delete(el.dataset.cal);render()}));
  document.querySelectorAll('[data-cal-up]').forEach(el=>el.addEventListener('click',()=>moveCalendar(el.dataset.cal,-1)));
@@ -745,7 +746,7 @@ function moveCalendar(id,direction){
  [calendars[i],calendars[j]]=[calendars[j],calendars[i]];save();render();
 }
 function editCalendar(id){
- const c=calendars.find(x=>x.id===id);if(!c||['personal','holidays'].includes(id))return;
+ const c=calendars.find(x=>x.id===id);if(!c||isProtectedCalendar(c))return;
  const name=prompt('Nuovo nome del calendario:',c.name);if(name===null)return;
  if(!name.trim()){alert('Il nome non può essere vuoto.');return;}
  const color=prompt('Colore del calendario (codice esadecimale, per esempio #5276c7):',c.color);if(color===null)return;
@@ -753,7 +754,7 @@ function editCalendar(id){
  c.name=name.trim();c.color=color.trim();save();render();
 }
 async function deleteCalendar(id){
- const c=calendars.find(x=>x.id===id);if(!c||['personal','holidays'].includes(id))return;
+ const c=calendars.find(x=>x.id===id);if(!c||isProtectedCalendar(c))return;
  const count=events.filter(e=>e.calendarId===id).length;
  if(!confirm('ATTENZIONE\n\nVuoi eliminare il calendario “'+c.name+'”?'+(count?'\nVerranno eliminati anche '+count+' impegni presenti in questo calendario.':'')+'\n\nQuesta operazione non si può annullare.'))return;
  if(currentUser&&c.cloudId){
