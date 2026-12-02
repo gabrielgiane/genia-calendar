@@ -268,6 +268,11 @@ main#appMain{min-width:0}
 .cal-actions button[data-cal-delete]:hover{background:#ffe2df}
 .cal-actions button:disabled{opacity:.25;cursor:not-allowed}
 .cal-actions button:focus-visible{outline:3px solid #7898e8;outline-offset:2px}
+
+/* Finestre Genia compatibili con Android: non usare prompt/confirm nativi */
+.genia-dialog-backdrop{position:fixed;inset:0;z-index:3000;background:#050b16cc;display:flex;align-items:center;justify-content:center;padding:18px}
+.genia-dialog{width:min(440px,100%);background:#17243c;color:#f4f7fb;border:1px solid #425574;border-radius:18px;padding:20px;box-shadow:0 24px 70px #0009}
+.genia-dialog h3{margin:0 0 8px;font-size:19px}.genia-dialog p{margin:0 0 12px;color:#c5d1e6;white-space:pre-line}.genia-dialog label{display:block;margin:10px 0 5px;color:#dce8ff}.genia-dialog input{width:100%;min-height:46px}.genia-dialog-actions{display:flex;gap:9px;margin-top:17px}.genia-dialog-actions button{flex:1;min-height:46px}.genia-dialog .danger{background:#a8323c}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -753,12 +758,26 @@ function moveCalendar(id,direction){
  const i=calendars.findIndex(c=>c.id===id),j=i+direction;if(i<0||j<0||j>=calendars.length)return;
  [calendars[i],calendars[j]]=[calendars[j],calendars[i]];save();render();
 }
-function editCalendar(id){
+function geniaDialog({title,message='',fields=[],confirmText='Conferma',danger=false}){
+ return new Promise(resolve=>{
+  const backdrop=document.createElement('div');backdrop.className='genia-dialog-backdrop';
+  const fieldHtml=fields.map((f,i)=>`<label for="geniaDialogField${i}">${esc(f.label)}</label><input id="geniaDialogField${i}" type="${f.type||'text'}" value="${esc(f.value||'')}" ${f.placeholder?'placeholder="'+esc(f.placeholder)+'"':''}>`).join('');
+  backdrop.innerHTML=`<section class="genia-dialog" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p>${esc(message)}</p>${fieldHtml}<div class="genia-dialog-actions"><button type="button" class="secondary" data-dialog-cancel>Annulla</button><button type="button" class="${danger?'danger':''}" data-dialog-ok>${esc(confirmText)}</button></div></section>`;
+  document.body.appendChild(backdrop);
+  const finish=value=>{backdrop.remove();resolve(value)};
+  backdrop.querySelector('[data-dialog-cancel]').addEventListener('click',()=>finish(null));
+  backdrop.querySelector('[data-dialog-ok]').addEventListener('click',()=>finish(fields.map((f,i)=>backdrop.querySelector('#geniaDialogField'+i).value)));
+  backdrop.addEventListener('click',e=>{if(e.target===backdrop)finish(null)});
+  backdrop.querySelector('input')?.focus();
+ });
+}
+async function editCalendar(id){
  const c=calendars.find(x=>x.id===id);if(!c||isProtectedCalendar(c))return;
- const name=prompt('Nuovo nome del calendario:',c.name);if(name===null)return;
- if(!name.trim()){alert('Il nome non può essere vuoto.');return;}
- const color=prompt('Colore del calendario (codice esadecimale, per esempio #5276c7):',c.color);if(color===null)return;
- if(!/^#[0-9a-fA-F]{6}$/.test(color.trim())){alert('Inserisci un colore esadecimale valido, ad esempio #5276c7.');return;}
+ const values=await geniaDialog({title:'Modifica calendario',message:'Puoi cambiare il nome e il colore.',fields:[{label:'Nome del calendario',value:c.name},{label:'Colore esadecimale',value:c.color,placeholder:'#5276c7'}],confirmText:'Salva'});
+ if(!values)return;
+ const [name,color]=values;
+ if(!name.trim()){await geniaDialog({title:'Nome non valido',message:'Il nome del calendario non può essere vuoto.',confirmText:'Ho capito'});return;}
+ if(!/^#[0-9a-fA-F]{6}$/.test(color.trim())){await geniaDialog({title:'Colore non valido',message:'Inserisci un colore esadecimale valido, ad esempio #5276c7.',confirmText:'Ho capito'});return;}
  c.name=name.trim();c.color=color.trim();save();render();
 }
 async function deleteCalendar(id){
@@ -773,7 +792,7 @@ async function deleteCalendar(id){
  }
  events=events.filter(e=>e.calendarId!==id);calendars=calendars.filter(x=>x.id!==id);visible.delete(id);save();render();
 }
-$('addCalendar').onclick=()=>{let name=prompt('Nome del nuovo calendario:');if(!name||!name.trim())return;let id='cal-'+Date.now();calendars.push({id,name:name.trim(),color:colors[calendars.length%colors.length]});visible.add(id);save();render()};
+$('addCalendar').onclick=async()=>{const values=await geniaDialog({title:'Nuovo calendario',fields:[{label:'Nome del calendario',value:''}],confirmText:'Crea'});if(!values||!values[0].trim())return;let id='cal-'+Date.now();calendars.push({id,name:values[0].trim(),color:colors[calendars.length%colors.length]});visible.add(id);save();render()};
 
 function geniaParse(){
  let raw=$('geniaCommand').value.trim();if(!raw)return;
