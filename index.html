@@ -381,18 +381,25 @@ async function fetchAllCloudEvents(columns='*',orderBy='starts_at'){
  }
  return rows;
 }
+function dedupeLocalEvents(list,preferredCloudIds=new Set()){
+ const unique=new Map();
+ for(const ev of list){
+  const key=JSON.stringify([ev.calendarId,ev.title||'',ev.date||'',ev.time||'',!!ev.allDay,Number(ev.durationMinutes)||60,ev.endDate||'',ev.notes||'']);
+  const old=unique.get(key);
+  if(!old){unique.set(key,ev);continue;}
+  const oldPreferred=old.cloudId&&preferredCloudIds.has(old.cloudId);
+  const newPreferred=ev.cloudId&&preferredCloudIds.has(ev.cloudId);
+  if(newPreferred&&!oldPreferred)unique.set(key,ev);
+  else if(!old.cloudId&&ev.cloudId)old.cloudId=ev.cloudId;
+ }
+ return Array.from(unique.values());
+}
 async function pullCloudEvents(){
  const allEvents=await fetchAllCloudEvents('*','starts_at');
  const allowedIds=new Set(calendars.map(c=>c.cloudId).filter(Boolean));
  const remoteEvents=(allEvents||[]).filter(x=>allowedIds.has(x.calendar_id));
  const remoteIds=new Set(remoteEvents.map(x=>x.id));
  events=events.filter(e=>!e.cloudId||!allowedIds.has(calendars.find(c=>c.id===e.calendarId)?.cloudId)||remoteIds.has(e.cloudId));
- const seenCloudIds=new Set();
- events=events.filter(e=>{
-  if(!e.cloudId)return true;
-  if(seenCloudIds.has(e.cloudId))return false;
-  seenCloudIds.add(e.cloudId);return true;
- });
  for(const ev of remoteEvents){
   const c=calendars.find(x=>x.cloudId===ev.calendar_id);
   if(!c)continue;
@@ -402,6 +409,7 @@ async function pullCloudEvents(){
   const item={id:ev.id,cloudId:ev.id,title:ev.title,date:dt.date,time:ev.all_day?'':dt.time,durationMinutes:duration,allDay:!!ev.all_day,endDate:ev.ends_at?cloudLocalDate(ev.ends_at).date:null,calendarId:c.id,notes:ev.description||''};
   if(existing)Object.assign(existing,item);else events.push(item);
  }
+ events=dedupeLocalEvents(events,remoteIds);
  localStorage.setItem('genia_events',JSON.stringify(events));
  render();
 }
