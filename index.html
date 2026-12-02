@@ -320,15 +320,15 @@ main#appMain{min-width:0}
       <input id="authPassword" type="password" autocomplete="current-password" placeholder="Almeno 6 caratteri">
       <button class="password-toggle" id="togglePassword" type="button" aria-label="Mostra password" aria-pressed="false">Mostra</button>
     </div>
+    <div class="auth-actions">
+      <button id="loginBtn">Accedi</button>
+      <button class="secondary" id="googleLoginBtn" type="button" style="display:block!important;visibility:visible!important;opacity:1!important;order:2">Accedi con Google</button>
+      <button class="secondary" id="signupBtn">Crea un account</button>
+      <button class="ghost" id="offlineBtn">Continua in modalità offline</button>
+    </div>
     <div class="signup-notice" id="signupNotice">
       <strong>Conferma dell’indirizzo email</strong>
       <span>Dopo la registrazione riceverai un messaggio con mittente <b>Supabase Auth</b>, il servizio che Genia utilizza per gestire gli accessi. Apri il link nell’email per confermare il tuo indirizzo e attivare l’account Genia. Se non la trovi, controlla anche Spam o Posta indesiderata.</span>
-    </div>
-    <div class="auth-actions">
-      <button id="loginBtn">Accedi</button>
-      <button class="secondary" id="googleLoginBtn" type="button">Accedi con Google</button>
-      <button class="secondary" id="signupBtn">Crea un account</button>
-      <button class="ghost" id="offlineBtn">Continua in modalità offline</button>
     </div>
     <div class="auth-error" id="authError" role="status"></div>
     <div class="notice">La modalità offline salva i dati solo su questo dispositivo. Per sincronizzarli tra dispositivi, accedi con il tuo account.</div>
