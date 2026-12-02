@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#17243b">
+<link rel="manifest" href="./manifest.webmanifest">
 <title>Genia Calendar</title>
 <style>
 :root{--navy:#17243b;--blue:#5276c7;--pale:#edf2fb;--ink:#20283a;--muted:#748096;--line:#e7ebf2;--bg:#f6f8fc;--white:#fff;--green:#2f8b68}
@@ -956,6 +957,15 @@ function geniaParse(){
 }
 $('geniaSend').onclick=geniaParse;$('geniaCommand').addEventListener('keydown',e=>{if(e.key==='Enter')geniaParse()});
 render();$('eventDate').value=selected;
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(error => {
+      console.warn("Genia: registrazione notifiche non riuscita", error);
+    });
+  });
+}
 </script>
 </body></html>
 <!-- Fresh Pages deployment trigger after transient artifact lookup failure -->
