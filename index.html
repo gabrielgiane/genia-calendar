@@ -801,18 +801,27 @@ function italianHolidays(year){
 }
 function holidaysForView(){return [view.getFullYear()-1,view.getFullYear(),view.getFullYear()+1].flatMap(italianHolidays);}
 function render(){
- renderBirthdays();
- renderCalendars();
+ // Disegna prima il calendario principale: un errore nei pannelli secondari
+ // (calendari o compleanni) non deve mai lasciare vuota la griglia dei giorni.
  $('monthTitle').textContent=view.toLocaleDateString('it-IT',{month:'long',year:'numeric'});
  const first=new Date(view.getFullYear(),view.getMonth(),1), start=(first.getDay()+6)%7;
- const days=new Date(view.getFullYear(),view.getMonth()+1,0).getDate();
  let html='';
- const birthdayEvents=birthdaysForView();
- for(let i=0;i<42;i++){let d=new Date(view.getFullYear(),view.getMonth(),i-start+1), key=iso(d), dayEvents=events.filter(e=>e.date===key&&visible.has(e.calendarId)).concat(holidaysForView().filter(e=>e.date===key&&visible.has('holidays'))).concat(birthdayEvents.filter(e=>e.date===key&&visible.has('birthdays')));
- html+=`<button class="day ${d.getMonth()!==view.getMonth()?'out':''} ${key===iso(today)?'today':''} ${key===selected?'selected':''}" data-date="${key}"><span class="num">${d.getDate()}</span>${dayEvents.slice(0,2).map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return `<span class="event-pill" style="background:${c?.color||'#5276c7'}20;color:${c?.color||'#5276c7'}">${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</span>`}).join('')}${dayEvents.length>2?`<span class="muted">+${dayEvents.length-2}</span>`:''}</button>`}
+ let birthdayEvents=[];
+ try{birthdayEvents=birthdaysForView()}catch(err){console.warn('Genia: compleanni non disponibili nella griglia',err)}
+ const holidayEvents=holidaysForView();
+ for(let i=0;i<42;i++){
+  let d=new Date(view.getFullYear(),view.getMonth(),i-start+1), key=iso(d);
+  let dayEvents=events.filter(e=>e.date===key&&visible.has(e.calendarId))
+   .concat(holidayEvents.filter(e=>e.date===key&&visible.has('holidays')))
+   .concat(birthdayEvents.filter(e=>e.date===key&&visible.has('birthdays')));
+  html+=`<button class="day ${d.getMonth()!==view.getMonth()?'out':''} ${key===iso(today)?'today':''} ${key===selected?'selected':''}" data-date="${key}"><span class="num">${d.getDate()}</span>${dayEvents.slice(0,2).map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return `<span class="event-pill" style="background:${c?.color||'#5276c7'}20;color:${c?.color||'#5276c7'}">${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</span>`}).join('')}${dayEvents.length>2?`<span class="muted">+${dayEvents.length-2}</span>`:''}</button>`;
+ }
  $('days').innerHTML=html;
- document.querySelectorAll('[data-date]').forEach(el=>el.addEventListener('click',()=>{selected=el.dataset.date;render();$('eventDate').value=selected}));
- renderEventList();
+ document.querySelectorAll('#days [data-date]').forEach(el=>el.addEventListener('click',()=>{selected=el.dataset.date;render();$('eventDate').value=selected}));
+ // I pannelli accessori sono isolati: non bloccano più il calendario se qualcosa va storto.
+ try{renderBirthdays()}catch(err){console.error('Genia: errore nel pannello compleanni',err)}
+ try{renderCalendars()}catch(err){console.error('Genia: errore nel pannello calendari',err)}
+ try{renderEventList()}catch(err){console.error('Genia: errore nella lista impegni',err)}
 }
 function eventDuration(e){const n=Number(e.durationMinutes);return Number.isFinite(n)&&n>0?Math.min(1440,n):60}
 function renderDailyLoad(){
