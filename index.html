@@ -258,6 +258,13 @@ main#appMain{min-width:0}
 /* FIX: l'attributo hidden deve prevalere sulle regole responsive del login. */
 .auth-screen[hidden] { display: none !important; }
 #appMain[hidden] { display: none !important; }
+
+/* Gestione calendari: ordine, modifica e rimozione */
+.calendar-item{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.cal-main{display:flex;align-items:center;gap:9px;min-width:0;flex:1;margin:0;font-size:14px;color:inherit;font-weight:400}
+.cal-actions{display:flex;align-items:center;gap:0}
+.cal-actions button{min-height:30px;padding:3px 6px;font-size:14px}
+.cal-actions button:disabled{opacity:.25;cursor:not-allowed}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -334,7 +341,7 @@ main#appMain{min-width:0}
   </div>
 </section>
 </main>
-<footer>GENIA CALENDAR · Versione 1.2</footer>
+<footer>GENIA CALENDAR · Versione 1.4</footer>
 <script>
 
 const colors=['#5276c7','#2f8b68','#a16bc1','#d28a43','#d36d82','#4d9ca5'];
@@ -658,9 +665,13 @@ function save(){
 }
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function renderCalendars(){
- $('calendarList').innerHTML=calendars.map(c=>`<label class="cal"><input type="checkbox" data-cal="${c.id}" ${visible.has(c.id)?'checked':''}><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span></label>`).join('');
+ $('calendarList').innerHTML=calendars.map((c,i)=>`<div class="cal calendar-item"><label class="cal-main"><input type="checkbox" data-cal="${c.id}" ${visible.has(c.id)?'checked':''}><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span></label><div class="cal-actions"><button type="button" class="ghost" data-cal-up="${c.id}" title="Sposta in alto" ${i===0?'disabled':''}>↑</button><button type="button" class="ghost" data-cal-down="${c.id}" title="Sposta in basso" ${i===calendars.length-1?'disabled':''}>↓</button><button type="button" class="ghost" data-cal-edit="${c.id}" title="Modifica nome e colore" ${['personal','holidays'].includes(c.id)?'disabled':''}>✎</button><button type="button" class="ghost" data-cal-delete="${c.id}" title="Elimina calendario" ${['personal','holidays'].includes(c.id)?'disabled':''}>×</button></div></div>`).join('');
  $('eventCalendar').innerHTML=calendars.filter(c=>c.id!=='holidays').map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
  document.querySelectorAll('[data-cal]').forEach(el=>el.addEventListener('change',()=>{el.checked?visible.add(el.dataset.cal):visible.delete(el.dataset.cal);render()}));
+ document.querySelectorAll('[data-cal-up]').forEach(el=>el.addEventListener('click',()=>moveCalendar(el.dataset.cal,-1)));
+ document.querySelectorAll('[data-cal-down]').forEach(el=>el.addEventListener('click',()=>moveCalendar(el.dataset.cal,1)));
+ document.querySelectorAll('[data-cal-edit]').forEach(el=>el.addEventListener('click',()=>editCalendar(el.dataset.cal)));
+ document.querySelectorAll('[data-cal-delete]').forEach(el=>el.addEventListener('click',()=>deleteCalendar(el.dataset.cal)));
 }
 function easterSunday(year){
  const a=year%19,b=Math.floor(year/100),c=year%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),month=Math.floor((h+l-7*m+114)/31),day=(h+l-7*m+114)%31+1;
@@ -691,15 +702,21 @@ function render(){
 }
 function eventDuration(e){const n=Number(e.durationMinutes);return Number.isFinite(n)&&n>0?Math.min(1440,n):60}
 function renderDailyLoad(){
- const list=events.filter(e=>e.date===selected&&visible.has(e.calendarId));
+ const list=events.filter(e=>e.date===selected);
  const total=list.reduce((sum,e)=>sum+eventDuration(e),0);
- const score=Math.min(100,Math.round(total/480*100));
- const level=score<=30?'Leggero':score<=60?'Moderato':score<=80?'Alto':'Molto alto';
- const color=score<=30?'#55b995':score<=60?'#e4c45a':score<=80?'#ed9b52':'#e46b75';
+ const awakeMinutes=16*60, sleepMinutes=8*60;
+ const score=Math.round(total/awakeMinutes*100);
+ const remainingFree=Math.max(0,awakeMinutes-total);
+ const sleepUsed=Math.max(0,total-awakeMinutes);
+ const sleepLeft=Math.max(0,sleepMinutes-sleepUsed);
+ const level=score<50?'Leggero':score<75?'Moderato':score<=100?'Alto':'Oltre il tempo di veglia';
+ const color=score<50?'#55b995':score<75?'#e4c45a':score<=100?'#ed9b52':'#e46b75';
  const mins=t=>{const p=String(t||'00:00').split(':').map(Number);return (p[0]||0)*60+(p[1]||0)};
- const sorted=list.slice().sort((a,b)=>mins(a.time)-mins(b.time));let overlap=false;
+ const sorted=list.filter(e=>!e.allDay).slice().sort((a,b)=>mins(a.time)-mins(b.time));let overlap=false;
  for(let i=1;i<sorted.length;i++){if(mins(sorted[i].time)<mins(sorted[i-1].time)+eventDuration(sorted[i-1])){overlap=true;break}}
- $('dailyLoadContent').innerHTML=list.length?`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><strong style="font-size:23px">${score}/100</strong><div style="font-weight:700;color:${color}">${level}</div></div><div style="text-align:right"><strong>${(total/60).toLocaleString('it-IT',{maximumFractionDigits:1})} ore</strong><div class="muted">${list.length} impegni · ${total} minuti</div></div></div><div style="height:10px;background:#263650;border-radius:99px;overflow:hidden;margin:12px 0"><div style="height:100%;width:${score}%;background:${color};border-radius:99px"></div></div><div class="muted">Stima indicativa basata sulla durata totale degli impegni.${overlap?'<br><strong style="color:#ed9b52">Attenzione: ci sono possibili sovrapposizioni.</strong>':''}</div>`:'<div class="empty">Nessun impegno: carico leggero (0/100).</div>';
+ const width=Math.min(100,score);
+ const overText=score>100?`<div style="margin-top:10px;padding:10px;border-radius:10px;background:#542b38;color:#ffdce2"><strong>Attenzione: stai intaccando il sonno.</strong><br>Gli impegni superano le 16 ore di veglia di ${Math.floor(sleepUsed/60)} ore e ${sleepUsed%60} minuti. Ti resterebbero circa ${Math.floor(sleepLeft/60)} ore di sonno sulle 8 previste. Valuta di ridurre o spostare qualche impegno.</div>`:'';
+ $('dailyLoadContent').innerHTML=list.length?`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><strong style="font-size:23px">${score}%</strong><div style="font-weight:700;color:${color}">${level}</div></div><div style="text-align:right"><strong>${(total/60).toLocaleString('it-IT',{maximumFractionDigits:1})} ore</strong><div class="muted">${list.length} impegni · ${total} minuti</div></div></div><div style="height:10px;background:#263650;border-radius:99px;overflow:hidden;margin:12px 0"><div style="height:100%;width:${width}%;background:${color};border-radius:99px"></div></div><div class="muted">Scala di riferimento: 16 ore di veglia (le 8 ore di sonno sono escluse). Tempo libero stimato: ${Math.floor(remainingFree/60)} ore e ${remainingFree%60} minuti.${overlap?'<br><strong style="color:#ed9b52">Attenzione: ci sono possibili sovrapposizioni.</strong>':''}</div>${overText}`:'<div class="empty">Nessun impegno: carico leggero (0%). Hai 16 ore di veglia disponibili e 8 ore di sonno previste.</div>';
 }
 function renderEventList(){
  const d=new Date(selected+'T12:00:00');$('selectedTitle').textContent='Impegni · '+d.toLocaleDateString('it-IT',{day:'numeric',month:'long'});
@@ -716,6 +733,30 @@ $('newEvent').onclick=openForm;$('prev').onclick=()=>{view.setMonth(view.getMont
 $('eventAllDay').addEventListener('change',()=>{const checked=$('eventAllDay').checked;$('eventTime').disabled=checked;$('eventDuration').disabled=checked;if(checked)$('eventTime').value='';else if(!$('eventTime').value)$('eventTime').value='09:00';});
 $('cancelForm').onclick=()=>{$('form').reset();$('eventTime').value='09:00'};
 $('form').onsubmit=e=>{e.preventDefault();const allDay=$('eventAllDay').checked;const duration=allDay?1440:Math.max(5,Math.min(1440,Number($('eventDuration').value)||60));const previous=editingEventId?events.find(x=>x.id===editingEventId):null;const item={id:editingEventId||((crypto.randomUUID&&crypto.randomUUID())||String(Date.now())),title:$('eventName').value.trim(),date:$('eventDate').value,time:allDay?'':$('eventTime').value,durationMinutes:duration,allDay,endDate:allDay?(previous?.endDate||null):null,calendarId:$('eventCalendar').value,notes:$('eventNotes').value.trim()};if(editingEventId){const i=events.findIndex(x=>x.id===editingEventId);if(i>=0)events[i]=item;}else events.push(item);editingEventId=null;selected=$('eventDate').value;view=new Date(selected+'T12:00:00');view.setDate(1);save();$('form').reset();$('eventTime').value='09:00';$('eventDuration').value='60';$('eventTime').disabled=false;$('eventDuration').disabled=false;$('formTitle').textContent='Aggiungi un impegno';render()};
+function moveCalendar(id,direction){
+ const i=calendars.findIndex(c=>c.id===id),j=i+direction;if(i<0||j<0||j>=calendars.length)return;
+ [calendars[i],calendars[j]]=[calendars[j],calendars[i]];save();render();
+}
+function editCalendar(id){
+ const c=calendars.find(x=>x.id===id);if(!c||['personal','holidays'].includes(id))return;
+ const name=prompt('Nuovo nome del calendario:',c.name);if(name===null)return;
+ if(!name.trim()){alert('Il nome non può essere vuoto.');return;}
+ const color=prompt('Colore del calendario (codice esadecimale, per esempio #5276c7):',c.color);if(color===null)return;
+ if(!/^#[0-9a-fA-F]{6}$/.test(color.trim())){alert('Inserisci un colore esadecimale valido, ad esempio #5276c7.');return;}
+ c.name=name.trim();c.color=color.trim();save();render();
+}
+async function deleteCalendar(id){
+ const c=calendars.find(x=>x.id===id);if(!c||['personal','holidays'].includes(id))return;
+ const count=events.filter(e=>e.calendarId===id).length;
+ if(!confirm('Eliminare il calendario “'+c.name+'”'+(count?' e i suoi '+count+' impegni':'')+'? Questa operazione non si può annullare.'))return;
+ if(currentUser&&c.cloudId){
+  const {error}=await supabaseClient.from('events').delete().eq('calendar_id',c.cloudId);
+  if(error){alert('Non è stato possibile eliminare gli impegni dal cloud: '+error.message);return;}
+  const {error:calError}=await supabaseClient.from('calendars').delete().eq('id',c.cloudId);
+  if(calError){alert('Non è stato possibile eliminare il calendario dal cloud: '+calError.message);return;}
+ }
+ events=events.filter(e=>e.calendarId!==id);calendars=calendars.filter(x=>x.id!==id);visible.delete(id);save();render();
+}
 $('addCalendar').onclick=()=>{let name=prompt('Nome del nuovo calendario:');if(!name||!name.trim())return;let id='cal-'+Date.now();calendars.push({id,name:name.trim(),color:colors[calendars.length%colors.length]});visible.add(id);save();render()};
 
 function geniaParse(){
