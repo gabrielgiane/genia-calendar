@@ -537,6 +537,7 @@ async function syncLocalToCloud(){
   if(cloudSyncPending && currentUser){cloudSyncPending=false;rerun=true;}
  }
  if(rerun)await syncLocalToCloud();
+ else if(currentUser)await syncGoogleCalendar(false);
 }
 async function bootstrapCloud(user){
  if(!user || cloudUserId===user.id)return;
