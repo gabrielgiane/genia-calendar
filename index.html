@@ -844,7 +844,7 @@ function renderDailyLoad(){
 function renderEventList(){
  const d=new Date(selected+'T12:00:00');$('selectedTitle').textContent='Impegni · '+d.toLocaleDateString('it-IT',{day:'numeric',month:'long'});
  const list=events.filter(e=>e.date===selected&&visible.has(e.calendarId)).concat(holidaysForView().filter(e=>e.date===selected&&visible.has('holidays'))).concat(birthdaysForView().filter(e=>e.date===selected&&visible.has('birthdays'))).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
- $('eventList').innerHTML=list.length?list.map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return e.isHoliday?'<div class="eventrow"><div><b>Festività · '+esc(e.title)+'</b><span class="muted">Festività nazionale italiana · Tutto il giorno</span></div></div>':e.isBirthday?`<div class="eventrow"><div><b>🎂 ${esc(e.title)}</b><span class="muted">Compleanno · ${e.age} anni · ${esc(e.birthDateLabel)}</span>${e.whatsappUrl?`<a class="birthday-whatsapp" href="${e.whatsappUrl}" target="_blank" rel="noopener">Apri WhatsApp con gli auguri</a>`:''}</div></div>`:`<div class="eventrow"><div><b>${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</b><span class="muted">${eventDuration(e)} min · ${esc(c?.name||'')} ${e.notes?'· '+esc(e.notes):''}</span></div><button class="ghost" data-edit="${e.id}" title="Modifica">✎</button><button class="ghost" data-delete="${e.id}" title="Elimina">✕</button></div>`}).join(''):'<div class="empty">Nessun impegno per questo giorno.</div>';
+ $('eventList').innerHTML=list.length?list.map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return e.isHoliday?'<div class="eventrow"><div><b>Festività · '+esc(e.title)+'</b><span class="muted">Festività nazionale italiana · Tutto il giorno</span></div></div>':e.isBirthday?`<div class="eventrow"><div><b>🎂 ${esc(e.title)}</b><span class="muted">Compleanno · ${e.age} anni · ${esc(e.birthDateLabel)}</span>${e.whatsappUrl?`<a class="birthday-whatsapp" href="${e.whatsappUrl}" target="_blank" rel="noopener">Apri WhatsApp con gli auguri</a>`:''}</div><button type="button" class="ghost" data-birthday-edit="${esc(e.id.slice(9))}" title="Modifica compleanno" aria-label="Modifica compleanno">✎</button><button type="button" class="ghost" data-birthday-delete="${esc(e.id.slice(9))}" title="Elimina compleanno" aria-label="Elimina compleanno">×</button></div>`:`<div class="eventrow"><div><b>${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</b><span class="muted">${eventDuration(e)} min · ${esc(c?.name||'')} ${e.notes?'· '+esc(e.notes):''}</span></div><button class="ghost" data-edit="${e.id}" title="Modifica">✎</button><button class="ghost" data-delete="${e.id}" title="Elimina">✕</button></div>`}).join(''):'<div class="empty">Nessun impegno per questo giorno.</div>';
  renderDailyLoad();
  document.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>editEvent(b.dataset.edit)));
  document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(confirm('Eliminare questo appuntamento?')){const removed=events.find(e=>e.id===b.dataset.delete);if(currentUser&&removed?.cloudId){const {error}=await supabaseClient.from('events').delete().eq('id',removed.cloudId);if(error){alert('Non è stato possibile eliminare l’impegno dal cloud: '+error.message);return;}}events=events.filter(e=>e.id!==b.dataset.delete);save();render()}}));
@@ -961,24 +961,37 @@ function renderBirthdays(){
   const date=b.birth_date?new Date(b.birth_date+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'}):'Data non impostata';
   return '<div class="birthday-row"><div><strong>'+esc([b.first_name,b.last_name].filter(Boolean).join(' '))+'</strong><small>'+date+(b.phone?' · '+esc(b.phone):'')+'</small></div><div class="birthday-actions"><button type="button" class="ghost" data-birthday-edit="'+esc(b.id)+'" aria-label="Modifica compleanno" title="Modifica compleanno">✎ Modifica</button><button type="button" class="ghost" data-birthday-delete="'+esc(b.id)+'" aria-label="Elimina compleanno" title="Elimina compleanno">× Elimina</button></div></div>';
  }).join('');
- // Associa i comandi direttamente ai pulsanti appena creati: funziona anche dopo ogni aggiornamento della lista.
- list.querySelectorAll('button[data-birthday-edit]').forEach(button=>button.addEventListener('click',()=>{
-  const birthday=birthdays.find(x=>String(x.id)===button.dataset.birthdayEdit);
-  if(birthday)openBirthdayForm(birthday);
- }));
- list.querySelectorAll('button[data-birthday-delete]').forEach(button=>button.addEventListener('click',async()=>{
-  const birthday=birthdays.find(x=>String(x.id)===button.dataset.birthdayDelete);
+}
+ // Gestione delegata: funziona sia nell'elenco compleanni sia nella vista del singolo giorno,
+ // anche quando Genia ricrea dinamicamente i pulsanti durante il rendering.
+ document.addEventListener('click',async e=>{
+  const editButton=e.target.closest?.('button[data-birthday-edit]');
+  if(editButton){
+   e.preventDefault();
+   const birthday=birthdays.find(x=>String(x.id)===String(editButton.dataset.birthdayEdit));
+   if(birthday)openBirthdayForm(birthday);
+   return;
+  }
+  const deleteButton=e.target.closest?.('button[data-birthday-delete]');
+  if(!deleteButton)return;
+  e.preventDefault();
+  const birthday=birthdays.find(x=>String(x.id)===String(deleteButton.dataset.birthdayDelete));
   if(!birthday)return;
   if(!confirm('Eliminare il compleanno di '+birthday.first_name+'?'))return;
-  if(currentUser&&supabaseClient){
-   const {error}=await supabaseClient.from('birthdays').delete().eq('id',birthday.cloudId||birthday.id).eq('user_id',currentUser.id);
-   if(error){alert('Non è stato possibile eliminare il compleanno: '+error.message);return;}
+  deleteButton.disabled=true;
+  try{
+   if(currentUser&&supabaseClient){
+    const {error}=await supabaseClient.from('birthdays').delete().eq('id',birthday.cloudId||birthday.id).eq('user_id',currentUser.id);
+    if(error)throw error;
+   }
+   birthdays=birthdays.filter(x=>String(x.id)!==String(birthday.id));
+   localStorage.setItem(birthdayStorageKey(),JSON.stringify(birthdays));
+   renderBirthdays();render();
+  }catch(err){
+   alert('Non è stato possibile eliminare il compleanno: '+(err.message||'errore sconosciuto'));
+   deleteButton.disabled=false;
   }
-  birthdays=birthdays.filter(x=>String(x.id)!==String(birthday.id));
-  localStorage.setItem(birthdayStorageKey(),JSON.stringify(birthdays));
-  renderBirthdays();render();
- }));
-}
+ });
 function openBirthdayForm(b=null){
  editingBirthdayId=b?.id||null;
  $('birthdayFirstName').value=b?.first_name||'';
