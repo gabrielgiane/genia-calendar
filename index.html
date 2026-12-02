@@ -376,6 +376,12 @@ async function pullCloudEvents(){
  const remoteEvents=(allEvents||[]).filter(x=>allowedIds.has(x.calendar_id));
  const remoteIds=new Set(remoteEvents.map(x=>x.id));
  events=events.filter(e=>!e.cloudId||!allowedIds.has(calendars.find(c=>c.id===e.calendarId)?.cloudId)||remoteIds.has(e.cloudId));
+ const seenCloudIds=new Set();
+ events=events.filter(e=>{
+  if(!e.cloudId)return true;
+  if(seenCloudIds.has(e.cloudId))return false;
+  seenCloudIds.add(e.cloudId);return true;
+ });
  for(const ev of remoteEvents){
   const c=calendars.find(x=>x.cloudId===ev.calendar_id);
   if(!c)continue;
@@ -446,6 +452,15 @@ async function syncLocalToCloud(){
    }
    c.cloudId=remote.id;
   }
+  const {data:cloudRows,error:cloudErr}=await supabaseClient.from('events').select('id,calendar_id,title,starts_at,ends_at');
+  if(cloudErr)throw cloudErr;
+  const remoteById=new Map((cloudRows||[]).map(x=>[x.id,x]));
+  const fingerprint=(calendarId,title,start,end)=>[calendarId,title||'',start||'',end||''].join('|');
+  const remoteByFingerprint=new Map();
+  for(const x of (cloudRows||[])){
+   const key=fingerprint(x.calendar_id,x.title,x.starts_at,x.ends_at);
+   if(!remoteByFingerprint.has(key))remoteByFingerprint.set(key,x);
+  }
   for(const e of events){
    const c=calendars.find(x=>x.id===e.calendarId);
    if(!c?.cloudId)continue;
@@ -459,11 +474,22 @@ async function syncLocalToCloud(){
     end=localDateTime(endDate,'00:00');
    }else end=new Date(new Date(start).getTime()+duration*60000).toISOString();
    const row={calendar_id:c.cloudId,created_by:currentUser.id,title:e.title,description:e.notes||null,starts_at:start,ends_at:end,timezone:'Europe/Rome',all_day:!!e.allDay};
+   let existing=e.cloudId?remoteById.get(e.cloudId):null;
+   if(e.cloudId&&!existing)e.cloudId=null;
+   if(!e.cloudId){
+    existing=remoteByFingerprint.get(fingerprint(c.cloudId,e.title,start,end));
+    if(existing){e.cloudId=existing.id;continue;}
+   }
    let result;
-   if(e.cloudId) result=await supabaseClient.from('events').upsert({...row,id:e.cloudId}).select().single();
-   else result=await supabaseClient.from('events').insert(row).select().single();
+   if(e.cloudId&&existing){
+    result=await supabaseClient.from('events').update(row).eq('id',e.cloudId).select().single();
+   }else{
+    result=await supabaseClient.from('events').insert(row).select().single();
+   }
    if(result.error)throw result.error;
    e.cloudId=result.data.id;
+   remoteById.set(result.data.id,result.data);
+   remoteByFingerprint.set(fingerprint(c.cloudId,e.title,start,end),result.data);
   }
   localStorage.setItem('genia_calendars',JSON.stringify(calendars));
   localStorage.setItem('genia_events',JSON.stringify(events));
@@ -477,7 +503,6 @@ async function syncLocalToCloud(){
   if(cloudSyncPending && currentUser){cloudSyncPending=false;rerun=true;}
  }
  if(rerun)await syncLocalToCloud();
- else await syncGoogleCalendar(false);
 }
 async function bootstrapCloud(user){
  if(!user || cloudUserId===user.id)return;
