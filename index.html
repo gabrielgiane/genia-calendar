@@ -326,6 +326,7 @@ main#appMain{min-width:0}
     </div>
     <div class="auth-actions">
       <button id="loginBtn">Accedi</button>
+      <button class="secondary" id="googleLoginBtn" type="button">Accedi con Google</button>
       <button class="secondary" id="signupBtn">Crea un account</button>
       <button class="ghost" id="offlineBtn">Continua in modalità offline</button>
     </div>
@@ -728,6 +729,21 @@ $('togglePassword').addEventListener('click',()=>{
    field.focus();
  });
  $('loginBtn').addEventListener('click',()=>handleAuth('login'));
+$('googleLoginBtn').addEventListener('click',async()=>{
+ if(!supabaseClient){authMessage('Il servizio di accesso non è disponibile. Riprova più tardi.');return;}
+ const btn=$('googleLoginBtn');
+ btn.disabled=true;btn.textContent='Apertura Google…';authMessage('');
+ try{
+  const {error}=await supabaseClient.auth.signInWithOAuth({
+   provider:'google',
+   options:{redirectTo:'https://gabrielgiane.github.io/genia-calendar/'}
+  });
+  if(error)throw error;
+ }catch(err){
+  authMessage(err.message||'Accesso con Google non riuscito.');
+  btn.disabled=false;btn.textContent='Accedi con Google';
+ }
+});
 $('signupBtn').addEventListener('click',()=>handleAuth('signup'));
 $('offlineBtn').addEventListener('click',()=>showApp(null));
 $('googleConnectBtn').addEventListener('click',async()=>{
