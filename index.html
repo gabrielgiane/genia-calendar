@@ -82,7 +82,7 @@ input,select,textarea{font:inherit;width:100%;padding:10px 11px;border:1px solid
 .auth-screen[hidden]{display:none}
 /* Menu laterale e strumenti secondari */
 .menu-button{background:transparent;color:#fff;font-size:25px;padding:5px 10px;min-width:44px;min-height:44px}
-#appMain{display:block !important}
+main#appMain{display:block !important}
 .side-drawer{position:fixed !important;z-index:2100;left:0;top:0;bottom:0;width:min(390px,90vw);max-height:100dvh;overflow-y:auto;border-radius:0 18px 18px 0;padding:18px;transform:translateX(-105%);transition:transform .22s ease;box-shadow:18px 0 55px #0008}
 .side-drawer.open{transform:translateX(0)}
 .drawer-backdrop{position:fixed;inset:0;z-index:2050;background:#030916aa;display:none}
@@ -549,6 +549,7 @@ async function syncLocalToCloud(){
   }
   const remoteByName=new Map((remoteCals||[]).map(c=>[c.name.toLocaleLowerCase('it-IT'),c]));
   for(const c of calendars){
+   if(c.id==='birthdays')continue;
    let remote=c.cloudId?(remoteCals||[]).find(x=>x.id===c.cloudId):null;
    if(!remote)remote=remoteByName.get(c.name.toLocaleLowerCase('it-IT'));
    if(!remote){
