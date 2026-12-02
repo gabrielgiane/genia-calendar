@@ -454,7 +454,7 @@ const supabaseAvailable=!!supabaseClient;
 let currentUser=null;
 let notificationPreferences={event_notifications_enabled:true,birthday_notifications_enabled:true,daily_summary_enabled:false,daily_summary_time:"07:30:00",daily_summary_days:[1,2,3,4,5]};
 function authMessage(message){$('authError').textContent=message||''}
-let cloudSyncBusy=false, cloudSyncPending=false, cloudUserId=null;
+let cloudSyncBusy=false, cloudSyncPending=false, cloudSyncPendingEventIds=new Set(), cloudUserId=null;
 function localDateTime(date,time){
  const parts=String(date||'').split('-').map(Number);
  const hm=String(time||'00:00').split(':').map(Number);
@@ -570,7 +570,7 @@ async function syncLocalToCloud(eventIds=null){
  if(!currentUser)return;
  const targeted=Array.isArray(eventIds);
  const targetIds=targeted?new Set(eventIds.map(String)):null;
- if(cloudSyncBusy){cloudSyncPending=true;return;}
+ if(cloudSyncBusy){if(targeted){for(const id of targetIds)cloudSyncPendingEventIds.add(id);}else cloudSyncPending=true;return;}
  cloudSyncBusy=true;
  let rerun=false;
  try{
@@ -671,7 +671,9 @@ async function syncLocalToCloud(eventIds=null){
   cloudSyncBusy=false;
   if(cloudSyncPending && currentUser){cloudSyncPending=false;rerun=true;}
  }
- if(rerun)await syncLocalToCloud();
+ const queuedEventIds=Array.from(cloudSyncPendingEventIds);cloudSyncPendingEventIds.clear();
+ if(queuedEventIds.length&&currentUser)await syncLocalToCloud(queuedEventIds);
+ if(rerun&&currentUser)await syncLocalToCloud();
  else if(currentUser&&!targeted)await syncGoogleCalendar(false);
 }
 async function bootstrapCloud(user){
