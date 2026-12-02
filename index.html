@@ -768,18 +768,19 @@ function save(){
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function isProtectedCalendar(c){return !!c&&(c.id==='holidays'||c.id==='birthdays'||['google calendar','festività','compleanni'].includes(String(c.name||'').trim().toLocaleLowerCase('it-IT')))}
 function renderCalendars(){
- $('calendarList').innerHTML=calendars.map((c,i)=>`<div class="cal calendar-item"><label class="cal-main"><input type="checkbox" data-cal="${c.id}" ${visible.has(c.id)?'checked':''}><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span></label><div class="cal-actions"><button type="button" class="ghost" data-cal-up="${c.id}" title="Sposta in alto" ${i===0?'disabled':''}>↑</button><button type="button" class="ghost" data-cal-down="${c.id}" title="Sposta in basso" ${i===calendars.length-1?'disabled':''}>↓</button><button type="button" class="ghost" data-cal-edit="${c.id}" title="Modifica nome e colore" ${isProtectedCalendar(c)?'disabled':''}>✎</button><button type="button" class="ghost" data-cal-delete="${c.id}" title="Elimina calendario ${esc(c.name)}" aria-label="Elimina calendario ${esc(c.name)}" ${isProtectedCalendar(c)?'disabled':''}>×</button></div></div>`).join('');
+ $('calendarList').innerHTML=calendars.map((c,i)=>`<div class="cal calendar-item"><label class="cal-main"><input type="checkbox" data-cal="${c.id}" ${visible.has(c.id)?'checked':''}><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span></label><div class="cal-actions"><button type="button" class="ghost" data-cal-notify="${c.id}" title="${calendarNotificationSettings[c.cloudId||c.id]===false?'Attiva':'Disattiva'} notifiche">${calendarNotificationSettings[c.cloudId||c.id]===false?'🔕':'🔔'}</button><button type="button" class="ghost" data-cal-up="${c.id}" title="Sposta in alto" ${i===0?'disabled':''}>↑</button><button type="button" class="ghost" data-cal-down="${c.id}" title="Sposta in basso" ${i===calendars.length-1?'disabled':''}>↓</button><button type="button" class="ghost" data-cal-edit="${c.id}" title="Modifica nome e colore" ${isProtectedCalendar(c)?'disabled':''}>✎</button><button type="button" class="ghost" data-cal-delete="${c.id}" title="Elimina calendario ${esc(c.name)}" aria-label="Elimina calendario ${esc(c.name)}" ${isProtectedCalendar(c)?'disabled':''}>×</button></div></div>`).join('');
  $('eventCalendar').innerHTML=calendars.filter(c=>!['holidays','birthdays'].includes(c.id)).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
  document.querySelectorAll('[data-cal]').forEach(el=>el.addEventListener('change',()=>{el.checked?visible.add(el.dataset.cal):visible.delete(el.dataset.cal);render()}));
 }
 // Gestione delegata dei comandi: un solo listener stabile anche dopo i render.
 $('calendarList').addEventListener('click',e=>{
- const button=e.target.closest('button[data-cal-up],button[data-cal-down],button[data-cal-edit],button[data-cal-delete]');
+ const button=e.target.closest('button[data-cal-notify],button[data-cal-up],button[data-cal-down],button[data-cal-edit],button[data-cal-delete]');
  if(!button||button.disabled)return;
  e.preventDefault();e.stopPropagation();
- const id=button.dataset.calUp||button.dataset.calDown||button.dataset.calEdit||button.dataset.calDelete;
+ const id=button.dataset.calNotify||button.dataset.calUp||button.dataset.calDown||button.dataset.calEdit||button.dataset.calDelete;
  if(!id)return;
- if(button.hasAttribute('data-cal-up'))moveCalendar(id,-1);
+ if(button.hasAttribute('data-cal-notify'))toggleCalendarNotifications(id);
+  else if(button.hasAttribute('data-cal-up'))moveCalendar(id,-1);
  else if(button.hasAttribute('data-cal-down'))moveCalendar(id,1);
  else if(button.hasAttribute('data-cal-edit'))editCalendar(id);
  else if(button.hasAttribute('data-cal-delete'))deleteCalendar(id);
@@ -879,6 +880,10 @@ async function loadNotificationSettings(){
   $('dailySummaryTime').value=String(notificationPreferences.daily_summary_time||'07:30:00').slice(0,5);
   const days=(notificationPreferences.daily_summary_days||[1,2,3,4,5]).map(Number);
   document.querySelectorAll('[data-summary-day]').forEach(x=>x.checked=days.includes(Number(x.dataset.summaryDay)));
+  const {data:calSettings,error:calSettingsError}=await supabaseClient.from('calendar_notification_settings').select('calendar_key,enabled').eq('user_id',currentUser.id);
+  if(calSettingsError)throw calSettingsError;
+  calendarNotificationSettings={};(calSettings||[]).forEach(x=>calendarNotificationSettings[x.calendar_key]=x.enabled);
+  renderCalendars();
   await refreshPushStatus();
  }catch(err){console.error('Genia: impostazioni notifiche',err);$('notificationStatus').textContent='Impossibile caricare le impostazioni notifiche.';}
 }
@@ -888,6 +893,15 @@ async function saveNotificationPreferences(){
  notificationPreferences={...notificationPreferences,event_notifications_enabled:$('eventNotificationsEnabled').checked,birthday_notifications_enabled:$('birthdayNotificationsEnabled').checked,daily_summary_enabled:$('dailySummaryEnabled').checked,daily_summary_time:$('dailySummaryTime').value||'07:30',daily_summary_days:days};
  const {error}=await supabaseClient.from('user_notification_preferences').upsert({user_id:currentUser.id,event_notifications_enabled:notificationPreferences.event_notifications_enabled,birthday_notifications_enabled:notificationPreferences.birthday_notifications_enabled,daily_summary_enabled:notificationPreferences.daily_summary_enabled,daily_summary_time:notificationPreferences.daily_summary_time,daily_summary_days:notificationPreferences.daily_summary_days},{onConflict:'user_id'});
  if(error){console.error('Genia: salvataggio preferenze',error);$('notificationStatus').textContent='Non è stato possibile salvare le preferenze.';}
+}
+async function toggleCalendarNotifications(id){
+ const calendar=calendars.find(x=>x.id===id);if(!calendar)return;
+ const key=calendar.cloudId||calendar.id,next=calendarNotificationSettings[key]===false;
+ calendarNotificationSettings[key]=next;renderCalendars();
+ if(currentUser&&supabaseClient){
+  const {error}=await supabaseClient.from('calendar_notification_settings').upsert({user_id:currentUser.id,calendar_key:key,enabled:next},{onConflict:'user_id,calendar_key'});
+  if(error){calendarNotificationSettings[key]=!next;renderCalendars();alert('Non è stato possibile salvare le notifiche del calendario: '+error.message);}
+ }else localStorage.setItem('genia_calendar_notification_settings',JSON.stringify(calendarNotificationSettings));
 }
 function urlBase64ToUint8Array(value){
  const padding='='.repeat((4-value.length%4)%4),base64=(value+padding).replace(/-/g,'+').replace(/_/g,'/');
