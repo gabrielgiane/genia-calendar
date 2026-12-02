@@ -1,4 +1,5 @@
 name: Deploy Genia Calendar to GitHub Pages
+# Trigger a fresh publication of the birthday management fix.
 
 on:
   push:
