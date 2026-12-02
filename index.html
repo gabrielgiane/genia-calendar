@@ -384,18 +384,23 @@ async function fetchAllCloudEvents(columns='*',orderBy='starts_at'){
 function dedupeLocalEvents(list,preferredCloudIds=new Set()){
  const unique=new Map();
  for(const ev of list){
-  // Lo stesso ID cloud identifica sempre lo stesso appuntamento:
-  // accorpa prima per ID, anche se vecchie copie locali hanno metadati diversi.
-  const key=ev.cloudId?'cloud:'+String(ev.cloudId):'local:'+JSON.stringify([
-   ev.calendarId,ev.title||'',ev.date||'',ev.time||'',!!ev.allDay,
-   Number(ev.durationMinutes)||60,ev.endDate||'',ev.notes||''
+  // Le copie dello stesso impegno possono avere ID cloud diversi o metadati
+  // locali non identici: la chiave visibile usa calendario, titolo, giorno e ora.
+  const key=JSON.stringify([
+   String(ev.calendarId||''),String(ev.title||'').trim().toLocaleLowerCase('it-IT'),
+   String(ev.date||''),ev.allDay?'all-day':String(ev.time||''),
+   !!ev.allDay
   ]);
   const old=unique.get(key);
   if(!old){unique.set(key,ev);continue;}
   const oldPreferred=old.cloudId&&preferredCloudIds.has(old.cloudId);
   const newPreferred=ev.cloudId&&preferredCloudIds.has(ev.cloudId);
-  if(newPreferred&&!oldPreferred)unique.set(key,ev);
-  else if(!old.cloudId&&ev.cloudId)old.cloudId=ev.cloudId;
+  // Conserva una sola copia e privilegia quella collegata a un record cloud.
+  if(newPreferred&&!oldPreferred){unique.set(key,ev);continue;}
+  if(!old.cloudId&&ev.cloudId)old.cloudId=ev.cloudId;
+  if((!old.notes||old.notes==='')&&ev.notes)old.notes=ev.notes;
+  if((!old.durationMinutes||old.durationMinutes===60)&&ev.durationMinutes)old.durationMinutes=ev.durationMinutes;
+  if(!old.endDate&&ev.endDate)old.endDate=ev.endDate;
  }
  return Array.from(unique.values());
 }
