@@ -404,6 +404,9 @@ function dedupeLocalEvents(list,preferredCloudIds=new Set()){
  }
  return Array.from(unique.values());
 }
+// Pulisce subito l'archivio locale prima del primo render e prima della sincronizzazione.
+events=dedupeLocalEvents(events);
+try{localStorage.setItem('genia_events',JSON.stringify(events));}catch(err){console.warn('Genia: impossibile salvare la pulizia locale',err)}
 async function pullCloudEvents(){
  const allEvents=await fetchAllCloudEvents('*','starts_at');
  const allowedIds=new Set(calendars.map(c=>c.cloudId).filter(Boolean));
@@ -632,6 +635,7 @@ if(supabaseClient){
 
 function iso(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function save(){
+ events=dedupeLocalEvents(events);
  try{
   localStorage.setItem('genia_calendars',JSON.stringify(calendars));
   localStorage.setItem('genia_events',JSON.stringify(events));
