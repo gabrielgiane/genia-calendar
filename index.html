@@ -80,6 +80,28 @@ input,select,textarea{font:inherit;width:100%;padding:10px 11px;border:1px solid
 }
 
 .auth-screen[hidden]{display:none}
+/* Menu laterale e strumenti secondari */
+.menu-button{background:transparent;color:#fff;font-size:25px;padding:5px 10px;min-width:44px;min-height:44px}
+#appMain{display:block !important}
+.side-drawer{position:fixed !important;z-index:2100;left:0;top:0;bottom:0;width:min(390px,90vw);max-height:100dvh;overflow-y:auto;border-radius:0 18px 18px 0;padding:18px;transform:translateX(-105%);transition:transform .22s ease;box-shadow:18px 0 55px #0008}
+.side-drawer.open{transform:translateX(0)}
+.drawer-backdrop{position:fixed;inset:0;z-index:2050;background:#030916aa;display:none}
+.drawer-backdrop.open{display:block}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.drawer-head h2{margin:0}
+.drawer-head button{font-size:23px;min-width:42px}
+.drawer-divider{height:1px;background:var(--line);margin:18px 0}
+.birthday-tools h3{margin:0 0 8px;font-size:16px}
+.birthday-tools .birthday-row{padding:9px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px;align-items:center}
+.birthday-row small{display:block;color:var(--muted)}
+.birthday-actions{display:flex;gap:4px;flex:none}
+.birthday-actions button{min-width:38px;padding:7px}
+.birthday-form{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#0d192b}
+.birthday-form[hidden]{display:none}
+.birthday-form label{margin-top:8px}
+.birthday-form .form-actions{display:flex}
+.birthday-form .form-actions button{flex:1}
+.birthday-whatsapp{display:inline-block;margin-top:5px;color:#8db4ff;font-size:12px}
 footer{text-align:center;color:#8a94a6;font-size:11px;padding:5px 15px 24px}
 @media(max-width:760px){main{grid-template-columns:1fr;margin:14px auto;gap:13px}.panel{order:2}.mainpanel{padding:14px}.day{min-height:64px;padding:5px;border-radius:9px}.day.today{padding:4px}.event-pill{font-size:9px}.below{grid-template-columns:1fr}.header-note{display:none}.weekdays,.days{gap:4px}.monthnav h2{min-width:130px;font-size:16px}}
 
@@ -277,7 +299,7 @@ main#appMain{min-width:0}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-<header><div class="brand"><div class="logo">G</div><div><strong>genia</strong><small>CALENDAR</small></div></div><div class="authbar"><span id="accountStatus">Accesso non effettuato</span><button class="secondary" id="logoutBtn" hidden>Esci</button></div></header>
+<header><button id="menuBtn" class="menu-button" type="button" aria-label="Apri menu" aria-expanded="false">☰</button><div class="brand"><div class="logo">G</div><div><strong>genia</strong><small>CALENDAR</small></div></div><div class="authbar"><span id="accountStatus">Accesso non effettuato</span><button class="secondary" id="logoutBtn" hidden>Esci</button></div></header>
 
 <div class="auth-screen" id="authScreen">
   <div class="auth-card">
@@ -304,17 +326,36 @@ main#appMain{min-width:0}
   </div>
 </div>
 <main id="appMain">
-<aside class="panel">
+<aside class="panel side-drawer" id="sideDrawer">
+  <div class="drawer-head"><h2>Menu e calendari</h2><button class="secondary" type="button" id="drawerClose" aria-label="Chiudi menu">×</button></div>
+  <div class="drawer-divider"></div>
   <h2>I tuoi calendari</h2>
   <div class="cal-list" id="calendarList"></div>
   <button class="secondary addcal" id="addCalendar">＋ Aggiungi calendario</button>
   <button class="secondary addcal" id="googleConnectBtn" style="margin-top:9px">Collega Google Calendar</button>
   <button class="secondary addcal" id="googleSyncBtn" style="margin-top:8px">Sincronizza ora</button>
   <div class="notice" id="googleCalendarNotice">Collega Google Calendar per sincronizzare gli appuntamenti in entrambe le direzioni.</div>
+  <div class="drawer-divider"></div>
+  <section class="birthday-tools">
+    <h3>Compleanni</h3>
+    <p class="muted">Rubrica dei compleanni con ricorrenza annuale e messaggio WhatsApp personalizzato.</p>
+    <button class="secondary addcal" type="button" id="createBirthdayBtn">＋ Crea compleanno</button>
+    <form class="birthday-form" id="birthdayForm" hidden>
+      <label for="birthdayFirstName">Nome</label><input id="birthdayFirstName" required maxlength="100" placeholder="Es. Maria">
+      <label for="birthdayLastName">Cognome</label><input id="birthdayLastName" maxlength="100" placeholder="Es. Rossi">
+      <label for="birthdayDate">Data di nascita</label><input id="birthdayDate" type="date" required>
+      <label for="birthdayPhone">Telefono WhatsApp</label><input id="birthdayPhone" type="tel" placeholder="Es. +39 333 1234567">
+      <button class="secondary" type="button" id="pickBirthdayContact" style="width:100%;margin-top:8px">Scegli dalla rubrica (se supportato)</button>
+      <label for="birthdayMessage">Messaggio WhatsApp personalizzato</label><textarea id="birthdayMessage" rows="3" placeholder="Tanti auguri! Ti auguro una splendida giornata."></textarea>
+      <div class="form-actions"><button type="submit" id="saveBirthdayBtn">Salva</button><button type="button" class="secondary" id="cancelBirthdayBtn">Annulla</button></div>
+    </form>
+    <div id="birthdayList" class="empty">Nessun compleanno inserito.</div>
+  </section>
   <div style="height:18px"></div>
 
   <div class="notice">Versione 1.3 · Collegamento e sincronizzazione Google Calendar.</div>
 </aside>
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
 <section class="mainpanel">
     <div class="genia">
     <div class="genia-head"><div class="spark">✦</div><strong>Genia</strong></div>
@@ -360,6 +401,8 @@ function readLocal(key,fallback){
 }
 let calendars=readLocal('genia_calendars',null)||[{id:'personal',name:'Google Calendar',color:colors[0]},{id:'work',name:'Lavoro',color:colors[1]},{id:'family',name:'Famiglia',color:colors[2]}];
 let events=readLocal('genia_events',[]);
+let birthdays=readLocal('genia_birthdays',[]);
+if(!Array.isArray(birthdays))birthdays=[];
 if(!Array.isArray(calendars)||!calendars.length)calendars=[{id:'personal',name:'Google Calendar',color:colors[0]},{id:'work',name:'Lavoro',color:colors[1]},{id:'family',name:'Famiglia',color:colors[2]}];
 // Rinomina il calendario personale già esistente senza modificarne ID, eventi o collegamenti Google.
 const personalCalendar=calendars.find(c=>c.id==='personal');
@@ -367,6 +410,7 @@ if(personalCalendar&&personalCalendar.name==='Personale'){personalCalendar.name=
 if(!Array.isArray(events))events=[];
 // Calendario dedicato alle festività nazionali, generate per anno e non inviate a Google.
 if(!calendars.some(c=>c.id==='holidays'))calendars.push({id:'holidays',name:'Festività',color:'#c58b45'});
+if(!calendars.some(c=>c.id==='birthdays'))calendars.push({id:'birthdays',name:'Compleanni',color:'#d36d82',builtIn:true});
 let visible=new Set(calendars.map(c=>c.id));
 const $=id=>document.getElementById(id);
 // Il pulsante offline viene collegato subito, prima di inizializzare i servizi online.
@@ -574,9 +618,12 @@ async function bootstrapCloud(user){
  if(error){$('accountStatus').textContent=user.email+' · errore profilo';console.error('Genia profile:',error);return;}
  cloudUserId=user.id;
  await syncLocalToCloud();
+ await loadCloudBirthdays();
 }
 function showApp(user){
  currentUser=user||null;
+ birthdays=readLocal(currentUser?'genia_birthdays_'+currentUser.id:'genia_birthdays',[]);
+ if(!Array.isArray(birthdays))birthdays=[];
  if(currentUser)bootstrapCloud(currentUser);
  $('authScreen').hidden=true;
  $('appMain').hidden=false;
@@ -641,7 +688,7 @@ $('googleConnectBtn').addEventListener('click',async()=>{
 $('googleSyncBtn').addEventListener('click',()=>syncGoogleCalendar(true));
 $('logoutBtn').addEventListener('click',async()=>{
  if(supabaseClient) await supabaseClient.auth.signOut();
- currentUser=null;cloudUserId=null;cloudSyncPending=false;$('appMain').hidden=true;$('authScreen').hidden=false;
+ currentUser=null;cloudUserId=null;cloudSyncPending=false;birthdays=readLocal('genia_birthdays',[]);$('appMain').hidden=true;$('authScreen').hidden=false;
  $('accountStatus').textContent='Accesso non effettuato';$('logoutBtn').hidden=true;
 });
 const googleOAuthParams=new URLSearchParams(window.location.search);
@@ -676,10 +723,10 @@ function save(){
  if(currentUser)syncLocalToCloud();
 }
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function isProtectedCalendar(c){return !!c&&(c.id==='holidays'||['google calendar','festività'].includes(String(c.name||'').trim().toLocaleLowerCase('it-IT')))}
+function isProtectedCalendar(c){return !!c&&(c.id==='holidays'||c.id==='birthdays'||['google calendar','festività','compleanni'].includes(String(c.name||'').trim().toLocaleLowerCase('it-IT')))}
 function renderCalendars(){
  $('calendarList').innerHTML=calendars.map((c,i)=>`<div class="cal calendar-item"><label class="cal-main"><input type="checkbox" data-cal="${c.id}" ${visible.has(c.id)?'checked':''}><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span></label><div class="cal-actions"><button type="button" class="ghost" data-cal-up="${c.id}" title="Sposta in alto" ${i===0?'disabled':''}>↑</button><button type="button" class="ghost" data-cal-down="${c.id}" title="Sposta in basso" ${i===calendars.length-1?'disabled':''}>↓</button><button type="button" class="ghost" data-cal-edit="${c.id}" title="Modifica nome e colore" ${isProtectedCalendar(c)?'disabled':''}>✎</button><button type="button" class="ghost" data-cal-delete="${c.id}" title="Elimina calendario ${esc(c.name)}" aria-label="Elimina calendario ${esc(c.name)}" ${isProtectedCalendar(c)?'disabled':''}>×</button></div></div>`).join('');
- $('eventCalendar').innerHTML=calendars.filter(c=>c.id!=='holidays').map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+ $('eventCalendar').innerHTML=calendars.filter(c=>!['holidays','birthdays'].includes(c.id)).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
  document.querySelectorAll('[data-cal]').forEach(el=>el.addEventListener('change',()=>{el.checked?visible.add(el.dataset.cal):visible.delete(el.dataset.cal);render()}));
 }
 // Gestione delegata dei comandi: un solo listener stabile anche dopo i render.
@@ -710,12 +757,14 @@ function italianHolidays(year){
 }
 function holidaysForView(){return [view.getFullYear()-1,view.getFullYear(),view.getFullYear()+1].flatMap(italianHolidays);}
 function render(){
+ renderBirthdays();
  renderCalendars();
  $('monthTitle').textContent=view.toLocaleDateString('it-IT',{month:'long',year:'numeric'});
  const first=new Date(view.getFullYear(),view.getMonth(),1), start=(first.getDay()+6)%7;
  const days=new Date(view.getFullYear(),view.getMonth()+1,0).getDate();
  let html='';
- for(let i=0;i<42;i++){let d=new Date(view.getFullYear(),view.getMonth(),i-start+1), key=iso(d), dayEvents=events.filter(e=>e.date===key&&visible.has(e.calendarId)).concat(holidaysForView().filter(e=>e.date===key&&visible.has('holidays')));
+ const birthdayEvents=birthdaysForView();
+ for(let i=0;i<42;i++){let d=new Date(view.getFullYear(),view.getMonth(),i-start+1), key=iso(d), dayEvents=events.filter(e=>e.date===key&&visible.has(e.calendarId)).concat(holidaysForView().filter(e=>e.date===key&&visible.has('holidays'))).concat(birthdayEvents.filter(e=>e.date===key&&visible.has('birthdays')));
  html+=`<button class="day ${d.getMonth()!==view.getMonth()?'out':''} ${key===iso(today)?'today':''} ${key===selected?'selected':''}" data-date="${key}"><span class="num">${d.getDate()}</span>${dayEvents.slice(0,2).map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return `<span class="event-pill" style="background:${c?.color||'#5276c7'}20;color:${c?.color||'#5276c7'}">${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</span>`}).join('')}${dayEvents.length>2?`<span class="muted">+${dayEvents.length-2}</span>`:''}</button>`}
  $('days').innerHTML=html;
  document.querySelectorAll('[data-date]').forEach(el=>el.addEventListener('click',()=>{selected=el.dataset.date;render();$('eventDate').value=selected}));
@@ -741,12 +790,95 @@ function renderDailyLoad(){
 }
 function renderEventList(){
  const d=new Date(selected+'T12:00:00');$('selectedTitle').textContent='Impegni · '+d.toLocaleDateString('it-IT',{day:'numeric',month:'long'});
- const list=events.filter(e=>e.date===selected&&visible.has(e.calendarId)).concat(holidaysForView().filter(e=>e.date===selected&&visible.has('holidays'))).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
- $('eventList').innerHTML=list.length?list.map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return e.isHoliday?'<div class="eventrow"><div><b>Festività · '+esc(e.title)+'</b><span class="muted">Festività nazionale italiana · Tutto il giorno</span></div></div>':`<div class="eventrow"><div><b>${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</b><span class="muted">${eventDuration(e)} min · ${esc(c?.name||'')} ${e.notes?'· '+esc(e.notes):''}</span></div><button class="ghost" data-edit="${e.id}" title="Modifica">✎</button><button class="ghost" data-delete="${e.id}" title="Elimina">✕</button></div>`}).join(''):'<div class="empty">Nessun impegno per questo giorno.</div>';
+ const list=events.filter(e=>e.date===selected&&visible.has(e.calendarId)).concat(holidaysForView().filter(e=>e.date===selected&&visible.has('holidays'))).concat(birthdaysForView().filter(e=>e.date===selected&&visible.has('birthdays'))).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+ $('eventList').innerHTML=list.length?list.map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return e.isHoliday?'<div class="eventrow"><div><b>Festività · '+esc(e.title)+'</b><span class="muted">Festività nazionale italiana · Tutto il giorno</span></div></div>':e.isBirthday?`<div class="eventrow"><div><b>🎂 ${esc(e.title)}</b><span class="muted">Compleanno · ${e.age} anni · ${esc(e.birthDateLabel)}</span>${e.whatsappUrl?`<a class="birthday-whatsapp" href="${e.whatsappUrl}" target="_blank" rel="noopener">Apri WhatsApp con gli auguri</a>`:''}</div></div>`:`<div class="eventrow"><div><b>${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</b><span class="muted">${eventDuration(e)} min · ${esc(c?.name||'')} ${e.notes?'· '+esc(e.notes):''}</span></div><button class="ghost" data-edit="${e.id}" title="Modifica">✎</button><button class="ghost" data-delete="${e.id}" title="Elimina">✕</button></div>`}).join(''):'<div class="empty">Nessun impegno per questo giorno.</div>';
  renderDailyLoad();
  document.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>editEvent(b.dataset.edit)));
  document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(confirm('Eliminare questo appuntamento?')){const removed=events.find(e=>e.id===b.dataset.delete);if(currentUser&&removed?.cloudId){const {error}=await supabaseClient.from('events').delete().eq('id',removed.cloudId);if(error){alert('Non è stato possibile eliminare l’impegno dal cloud: '+error.message);return;}}events=events.filter(e=>e.id!==b.dataset.delete);save();render()}}));
 }
+function birthdayStorageKey(){return currentUser?'genia_birthdays_'+currentUser.id:'genia_birthdays'}
+function birthdaysForView(){
+ const year=view.getFullYear();
+ return birthdays.map(b=>{
+  if(!b.birth_date)return null;
+  const born=new Date(b.birth_date+'T12:00:00');
+  let month=born.getMonth(),day=born.getDate();
+  if(month===1&&day===29&&!((year%4===0&&year%100!==0)||year%400===0))day=28;
+  const date=iso(new Date(year,month,day));
+  const fullName=[b.first_name,b.last_name].filter(Boolean).join(' ');
+  const age=year-born.getFullYear();
+  const phone=String(b.phone||'').replace(/[^0-9]/g,'');
+  const message=(b.whatsapp_message||('Tanti auguri '+b.first_name+'! Ti auguro una splendida giornata 🎂')).trim();
+  const whatsappUrl=phone?'https://wa.me/'+phone+'?text='+encodeURIComponent(message):'';
+  return {id:'birthday-'+b.id,title:fullName,date,time:'',allDay:true,durationMinutes:0,calendarId:'birthdays',isBirthday:true,age,birthDateLabel:born.toLocaleDateString('it-IT',{day:'numeric',month:'long'}),whatsappUrl};
+ }).filter(Boolean);
+}
+async function loadCloudBirthdays(){
+ if(!currentUser||!supabaseClient)return;
+ try{
+  const {data,error}=await supabaseClient.from('birthdays').select('*').eq('user_id',currentUser.id).order('birth_date');
+  if(error)throw error;
+  birthdays=(data||[]).map(b=>({...b,cloudId:b.id}));
+  localStorage.setItem(birthdayStorageKey(),JSON.stringify(birthdays));
+  render();
+ }catch(err){console.error('Genia: caricamento compleanni',err);$('birthdayList').innerHTML='<div class="empty">Non è stato possibile caricare i compleanni dal cloud.</div>';}
+}
+let editingBirthdayId=null;
+function renderBirthdays(){
+ const list=$('birthdayList');if(!list)return;
+ if(!birthdays.length){list.innerHTML='<div class="empty">Nessun compleanno inserito.</div>';return;}
+ list.innerHTML=birthdays.slice().sort((a,b)=>(a.birth_date||'').slice(5).localeCompare((b.birth_date||'').slice(5))).map(b=>{
+  const date=new Date(b.birth_date+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'});
+  return '<div class="birthday-row"><div><strong>'+esc([b.first_name,b.last_name].filter(Boolean).join(' '))+'</strong><small>'+date+(b.phone?' · '+esc(b.phone):'')+'</small></div><div class="birthday-actions"><button type="button" class="ghost" data-birthday-edit="'+esc(b.id)+'" aria-label="Modifica compleanno">✎</button><button type="button" class="ghost" data-birthday-delete="'+esc(b.id)+'" aria-label="Elimina compleanno">×</button></div></div>';
+ }).join('');
+}
+function openBirthdayForm(b=null){
+ editingBirthdayId=b?.id||null;
+ $('birthdayFirstName').value=b?.first_name||'';
+ $('birthdayLastName').value=b?.last_name||'';
+ $('birthdayDate').value=b?.birth_date||'';
+ $('birthdayPhone').value=b?.phone||'';
+ $('birthdayMessage').value=b?.whatsapp_message||'';
+ $('saveBirthdayBtn').textContent=b?'Salva modifiche':'Salva';
+ $('birthdayForm').hidden=false;
+ $('birthdayFirstName').focus();
+}
+function closeBirthdayForm(){$('birthdayForm').reset();$('birthdayForm').hidden=true;editingBirthdayId=null;}
+$('menuBtn').addEventListener('click',()=>{const open=!$('sideDrawer').classList.contains('open');$('sideDrawer').classList.toggle('open',open);$('drawerBackdrop').classList.toggle('open',open);$('menuBtn').setAttribute('aria-expanded',String(open));});
+function closeDrawer(){$('sideDrawer').classList.remove('open');$('drawerBackdrop').classList.remove('open');$('menuBtn').setAttribute('aria-expanded','false');}
+$('drawerClose').addEventListener('click',closeDrawer);$('drawerBackdrop').addEventListener('click',closeDrawer);
+$('createBirthdayBtn').addEventListener('click',()=>openBirthdayForm());
+$('cancelBirthdayBtn').addEventListener('click',closeBirthdayForm);
+$('birthdayForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const first=$('birthdayFirstName').value.trim(),date=$('birthdayDate').value;
+ if(!first||!date)return;
+ const existing=editingBirthdayId?birthdays.find(x=>x.id===editingBirthdayId):null;
+ const item={id:existing?.id||((crypto.randomUUID&&crypto.randomUUID())||String(Date.now())),first_name:first,last_name:$('birthdayLastName').value.trim(),birth_date:date,phone:$('birthdayPhone').value.trim(),whatsapp_message:$('birthdayMessage').value.trim()||null};
+ if(currentUser&&supabaseClient){
+  const {error}=await supabaseClient.from('birthdays').upsert({...item,user_id:currentUser.id},{onConflict:'id'});
+  if(error){alert('Non è stato possibile salvare il compleanno: '+error.message);return;}
+ }
+ const idx=birthdays.findIndex(x=>x.id===item.id);
+ if(idx>=0)birthdays[idx]={...item,cloudId:currentUser?item.id:null};else birthdays.push({...item,cloudId:currentUser?item.id:null});
+ localStorage.setItem(birthdayStorageKey(),JSON.stringify(birthdays));
+ closeBirthdayForm();renderBirthdays();render();
+});
+$('birthdayList').addEventListener('click',async e=>{
+ const edit=e.target.closest('[data-birthday-edit]'),del=e.target.closest('[data-birthday-delete]');
+ if(edit){const b=birthdays.find(x=>x.id===edit.dataset.birthdayEdit);if(b)openBirthdayForm(b);}
+ if(del){
+  const b=birthdays.find(x=>x.id===del.dataset.birthdayDelete);if(!b)return;
+  if(!confirm('Eliminare il compleanno di '+b.first_name+'?'))return;
+  if(currentUser&&supabaseClient){const {error}=await supabaseClient.from('birthdays').delete().eq('id',b.id).eq('user_id',currentUser.id);if(error){alert('Non è stato possibile eliminare il compleanno: '+error.message);return;}}
+  birthdays=birthdays.filter(x=>x.id!==b.id);localStorage.setItem(birthdayStorageKey(),JSON.stringify(birthdays));renderBirthdays();render();
+ }
+});
+$('pickBirthdayContact').addEventListener('click',async()=>{
+ if(!navigator.contacts?.select){alert('La selezione dalla rubrica non è supportata da questo browser. Puoi inserire il numero manualmente.');return;}
+ try{const contacts=await navigator.contacts.select(['name','tel'],{multiple:false});if(contacts?.length){$('birthdayFirstName').value=contacts[0].name?.[0]||'';$('birthdayPhone').value=contacts[0].tel?.[0]||'';}}
+ catch(err){if(err.name!=='AbortError')alert('Non è stato possibile leggere il contatto. Inserisci il numero manualmente.');}
+});
 let editingEventId=null;
 function openForm(){editingEventId=null;$('formTitle').textContent='Aggiungi un impegno';$('eventName').value='';$('eventDate').value=selected;$('eventTime').value='09:00';$('eventDuration').value='60';$('eventAllDay').checked=false;$('eventTime').disabled=false;$('eventDuration').disabled=false;$('eventNotes').value='';$('eventName').focus();}
 function editEvent(id){const ev=events.find(x=>x.id===id);if(!ev)return;editingEventId=id;$('formTitle').textContent='Modifica impegno';$('eventName').value=ev.title;$('eventDate').value=ev.date;$('eventTime').value=ev.time||'09:00';$('eventDuration').value=String(eventDuration(ev));$('eventAllDay').checked=!!ev.allDay;$('eventTime').disabled=!!ev.allDay;$('eventDuration').disabled=!!ev.allDay;$('eventCalendar').value=ev.calendarId;$('eventNotes').value=ev.notes||'';document.getElementById('eventForm').scrollIntoView({behavior:'smooth',block:'center'});}
