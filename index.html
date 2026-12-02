@@ -350,6 +350,8 @@ if(!Array.isArray(calendars)||!calendars.length)calendars=[{id:'personal',name:'
 const personalCalendar=calendars.find(c=>c.id==='personal');
 if(personalCalendar&&personalCalendar.name==='Personale'){personalCalendar.name='Google Calendar';try{localStorage.setItem('genia_calendars',JSON.stringify(calendars))}catch(err){console.warn('Genia: impossibile salvare il nome del calendario',err)}}
 if(!Array.isArray(events))events=[];
+// Calendario dedicato alle festività nazionali, generate per anno e non inviate a Google.
+if(!calendars.some(c=>c.id==='holidays'))calendars.push({id:'holidays',name:'Festività',color:'#c58b45'});
 let visible=new Set(calendars.map(c=>c.id));
 const $=id=>document.getElementById(id);
 // Il pulsante offline viene collegato subito, prima di inizializzare i servizi online.
@@ -657,16 +659,31 @@ function save(){
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function renderCalendars(){
  $('calendarList').innerHTML=calendars.map(c=>`<label class="cal"><input type="checkbox" data-cal="${c.id}" ${visible.has(c.id)?'checked':''}><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span></label>`).join('');
- $('eventCalendar').innerHTML=calendars.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+ $('eventCalendar').innerHTML=calendars.filter(c=>c.id!=='holidays').map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
  document.querySelectorAll('[data-cal]').forEach(el=>el.addEventListener('change',()=>{el.checked?visible.add(el.dataset.cal):visible.delete(el.dataset.cal);render()}));
 }
+function easterSunday(year){
+ const a=year%19,b=Math.floor(year/100),c=year%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),month=Math.floor((h+l-7*m+114)/31),day=(h+l-7*m+114)%31+1;
+ return new Date(year,month-1,day);
+}
+function italianHolidays(year){
+ const fixed=[
+  ['Capodanno',1,1],['Epifania',1,6],['Festa della Liberazione',4,25],
+  ['Festa dei Lavoratori',5,1],['Festa della Repubblica',6,2],['Ferragosto',8,15],
+  ['Tutti i Santi',11,1],['Immacolata Concezione',12,8],['Natale',12,25],['Santo Stefano',12,26]
+ ].map(([title,month,day])=>({title,date:iso(new Date(year,month-1,day))}));
+ const easter=easterSunday(year),monday=new Date(easter);monday.setDate(monday.getDate()+1);
+ fixed.push({title:'Pasqua',date:iso(easter)},{title:"Lunedì dell'Angelo (Pasquetta)",date:iso(monday)});
+ return fixed.map(h=>({id:'holiday-'+h.date,title:h.title,date:h.date,time:'',allDay:true,durationMinutes:1440,calendarId:'holidays',notes:'Festività nazionale italiana',isHoliday:true}));
+}
+function holidaysForView(){return [view.getFullYear()-1,view.getFullYear(),view.getFullYear()+1].flatMap(italianHolidays);}
 function render(){
  renderCalendars();
  $('monthTitle').textContent=view.toLocaleDateString('it-IT',{month:'long',year:'numeric'});
  const first=new Date(view.getFullYear(),view.getMonth(),1), start=(first.getDay()+6)%7;
  const days=new Date(view.getFullYear(),view.getMonth()+1,0).getDate();
  let html='';
- for(let i=0;i<42;i++){let d=new Date(view.getFullYear(),view.getMonth(),i-start+1), key=iso(d), dayEvents=events.filter(e=>e.date===key&&visible.has(e.calendarId));
+ for(let i=0;i<42;i++){let d=new Date(view.getFullYear(),view.getMonth(),i-start+1), key=iso(d), dayEvents=events.filter(e=>e.date===key&&visible.has(e.calendarId)).concat(holidaysForView().filter(e=>e.date===key&&visible.has('holidays')));
  html+=`<button class="day ${d.getMonth()!==view.getMonth()?'out':''} ${key===iso(today)?'today':''} ${key===selected?'selected':''}" data-date="${key}"><span class="num">${d.getDate()}</span>${dayEvents.slice(0,2).map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return `<span class="event-pill" style="background:${c?.color||'#5276c7'}20;color:${c?.color||'#5276c7'}">${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</span>`}).join('')}${dayEvents.length>2?`<span class="muted">+${dayEvents.length-2}</span>`:''}</button>`}
  $('days').innerHTML=html;
  document.querySelectorAll('[data-date]').forEach(el=>el.addEventListener('click',()=>{selected=el.dataset.date;render();$('eventDate').value=selected}));
@@ -686,8 +703,8 @@ function renderDailyLoad(){
 }
 function renderEventList(){
  const d=new Date(selected+'T12:00:00');$('selectedTitle').textContent='Impegni · '+d.toLocaleDateString('it-IT',{day:'numeric',month:'long'});
- const list=events.filter(e=>e.date===selected&&visible.has(e.calendarId)).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
- $('eventList').innerHTML=list.length?list.map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return `<div class="eventrow"><div><b>${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</b><span class="muted">${eventDuration(e)} min · ${esc(c?.name||'')} ${e.notes?'· '+esc(e.notes):''}</span></div><button class="ghost" data-edit="${e.id}" title="Modifica">✎</button><button class="ghost" data-delete="${e.id}" title="Elimina">✕</button></div>`}).join(''):'<div class="empty">Nessun impegno per questo giorno.</div>';
+ const list=events.filter(e=>e.date===selected&&visible.has(e.calendarId)).concat(holidaysForView().filter(e=>e.date===selected&&visible.has('holidays'))).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+ $('eventList').innerHTML=list.length?list.map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return e.isHoliday?'<div class="eventrow"><div><b>Festività · '+esc(e.title)+'</b><span class="muted">Festività nazionale italiana · Tutto il giorno</span></div></div>':`<div class="eventrow"><div><b>${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</b><span class="muted">${eventDuration(e)} min · ${esc(c?.name||'')} ${e.notes?'· '+esc(e.notes):''}</span></div><button class="ghost" data-edit="${e.id}" title="Modifica">✎</button><button class="ghost" data-delete="${e.id}" title="Elimina">✕</button></div>`}).join(''):'<div class="empty">Nessun impegno per questo giorno.</div>';
  renderDailyLoad();
  document.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>editEvent(b.dataset.edit)));
  document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(confirm('Eliminare questo appuntamento?')){const removed=events.find(e=>e.id===b.dataset.delete);if(currentUser&&removed?.cloudId){const {error}=await supabaseClient.from('events').delete().eq('id',removed.cloudId);if(error){alert('Non è stato possibile eliminare l’impegno dal cloud: '+error.message);return;}}events=events.filter(e=>e.id!==b.dataset.delete);save();render()}}));
