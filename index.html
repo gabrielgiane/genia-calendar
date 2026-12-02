@@ -765,10 +765,20 @@ if(googleOAuthParams.get('google_calendar')==='connected'){
  history.replaceState({},document.title,window.location.pathname);
 }
 if(supabaseClient){
- supabaseClient.auth.getSession().then(({data})=>{
-  if(data.session)showApp(data.session.user);
-  else {$('appMain').hidden=true;$('authScreen').hidden=false}
- }).catch(err=>{console.error('Genia sessione:',err);$('appMain').hidden=true;$('authScreen').hidden=false});
+ const forceLogin=new URLSearchParams(window.location.search).get('force_login')==='1';
+ if(forceLogin){
+  // Accesso esplicito: chiude la sessione salvata senza toccare calendari o appuntamenti.
+  supabaseClient.auth.signOut().finally(()=>{
+   $('appMain').hidden=true;
+   $('authScreen').hidden=false;
+   history.replaceState({},document.title,window.location.pathname);
+  });
+ }else{
+  supabaseClient.auth.getSession().then(({data})=>{
+   if(data.session)showApp(data.session.user);
+   else {$('appMain').hidden=true;$('authScreen').hidden=false}
+  }).catch(err=>{console.error('Genia sessione:',err);$('appMain').hidden=true;$('authScreen').hidden=false});
+ }
  supabaseClient.auth.onAuthStateChange((_event,session)=>{
   if(session)showApp(session.user);
  });
