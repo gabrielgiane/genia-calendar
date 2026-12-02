@@ -104,6 +104,13 @@ main#appMain{display:block !important}
 .birthday-form .form-actions button{flex:1}
 .birthday-whatsapp{display:inline-block;margin-top:5px;color:#8db4ff;font-size:12px}
 footer{text-align:center;color:#8a94a6;font-size:11px;padding:5px 15px 24px}
+.notification-tools h3{margin:0 0 8px;font-size:16px}
+.notification-tools>label,.reminder-options>label{display:flex;align-items:center;gap:8px;margin:9px 0}
+.notification-tools input[type=checkbox],.reminder-options input[type=checkbox]{width:auto;flex:none}
+.notification-days{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.notification-days label{display:flex;align-items:center;gap:4px;margin:5px 0}
+.notification-days input{width:auto;flex:none}
+.reminder-options{border:1px solid var(--line);border-radius:11px;padding:9px;margin-top:8px}
 @media(max-width:760px){main{grid-template-columns:1fr;margin:14px auto;gap:13px}.panel{order:2}.mainpanel{padding:14px}.day{min-height:64px;padding:5px;border-radius:9px}.day.today{padding:4px}.event-pill{font-size:9px}.below{grid-template-columns:1fr}.header-note{display:none}.weekdays,.days{gap:4px}.monthnav h2{min-width:130px;font-size:16px}}
 
 :root{--navy:#101a2d;--blue:#4b8cff;--pale:#1a2944;--ink:#f4f7fb;--muted:#91a1bb;--line:#2b3b59;--bg:#0b1120;--white:#141f35;--green:#55b995}
@@ -333,6 +340,23 @@ main#appMain{min-width:0}
   <h2>I tuoi calendari</h2>
   <div class="cal-list" id="calendarList"></div>
   <button class="secondary addcal" id="addCalendar">＋ Aggiungi calendario</button>
+  <div class="drawer-divider"></div>
+  <section class="notification-tools"><h3>Notifiche</h3>
+    <p class="muted">Attiva le notifiche su questo dispositivo. Servono un account Genia e il permesso di Chrome.</p>
+    <button class="secondary addcal" type="button" id="enableNotifications">Attiva notifiche su questo dispositivo</button>
+    <div class="notice" id="notificationStatus">Notifiche non ancora configurate su questo dispositivo.</div>
+    <label><input id="eventNotificationsEnabled" type="checkbox" checked> Promemoria degli appuntamenti</label>
+    <label><input id="birthdayNotificationsEnabled" type="checkbox" checked> Avvisi compleanni alle 07:00</label>
+    <label><input id="dailySummaryEnabled" type="checkbox"> Riepilogo mattutino</label>
+    <label for="dailySummaryTime">Orario riepilogo</label><input id="dailySummaryTime" type="time" value="07:30">
+    <div class="notice">Giorni del riepilogo</div>
+    <div class="notification-days">
+      <label><input type="checkbox" data-summary-day="1" checked> Lun</label><label><input type="checkbox" data-summary-day="2" checked> Mar</label>
+      <label><input type="checkbox" data-summary-day="3" checked> Mer</label><label><input type="checkbox" data-summary-day="4" checked> Gio</label>
+      <label><input type="checkbox" data-summary-day="5" checked> Ven</label><label><input type="checkbox" data-summary-day="6"> Sab</label>
+      <label><input type="checkbox" data-summary-day="7"> Dom</label>
+    </div>
+  </section>
   <button class="secondary addcal" id="googleConnectBtn" style="margin-top:9px">Collega Google Calendar</button>
   <button class="secondary addcal" id="googleSyncBtn" style="margin-top:8px">Sincronizza ora</button>
   <div class="notice" id="googleCalendarNotice">Collega Google Calendar per sincronizzare gli appuntamenti in entrambe le direzioni.</div>
@@ -384,6 +408,12 @@ main#appMain{min-width:0}
           <div class="wide"><label style="display:flex;align-items:center;gap:8px"><input id="eventAllDay" type="checkbox" style="width:auto"> Tutto il giorno</label></div>
           <div class="wide"><label for="eventCalendar">Calendario</label><select id="eventCalendar"></select></div>
           <div class="wide"><label for="eventNotes">Note (facoltative)</label><input id="eventNotes" placeholder="Dettagli aggiuntivi"></div>
+           <div class="wide reminder-options"><label>Promemoria prima dell'appuntamento</label>
+             <label><input type="checkbox" data-reminder-offset="15"> 15 minuti prima</label>
+             <label><input type="checkbox" data-reminder-offset="30"> 30 minuti prima</label>
+             <label><input type="checkbox" data-reminder-offset="60"> 1 ora prima</label>
+             <label><input type="checkbox" data-reminder-offset="1440"> 1 giorno prima</label>
+           </div>
         </div>
         <div class="form-actions"><button type="submit">Salva impegno</button><button type="button" class="secondary" id="cancelForm">Annulla</button></div>
       </form>
@@ -422,6 +452,7 @@ try{if(window.supabase&&typeof window.supabase.createClient==='function')supabas
 catch(err){console.warn('Genia: accesso cloud non disponibile',err)}
 const supabaseAvailable=!!supabaseClient;
 let currentUser=null;
+let notificationPreferences={event_notifications_enabled:true,birthday_notifications_enabled:true,daily_summary_enabled:false,daily_summary_time:"07:30:00",daily_summary_days:[1,2,3,4,5]};
 function authMessage(message){$('authError').textContent=message||''}
 let cloudSyncBusy=false, cloudSyncPending=false, cloudUserId=null;
 function localDateTime(date,time){
@@ -484,7 +515,7 @@ async function pullCloudEvents(){
   const dt=cloudLocalDate(ev.starts_at);
   const existing=events.find(x=>x.cloudId===ev.id);
   const duration=ev.ends_at?Math.max(5,Math.round((new Date(ev.ends_at)-new Date(ev.starts_at))/60000)):60;
-  const item={id:ev.id,cloudId:ev.id,title:ev.title,date:dt.date,time:ev.all_day?'':dt.time,durationMinutes:duration,allDay:!!ev.all_day,endDate:ev.ends_at?cloudLocalDate(ev.ends_at).date:null,calendarId:c.id,notes:ev.description||''};
+  const item={id:ev.id,cloudId:ev.id,title:ev.title,date:dt.date,time:ev.all_day?'':dt.time,durationMinutes:duration,allDay:!!ev.all_day,endDate:ev.ends_at?cloudLocalDate(ev.ends_at).date:null,calendarId:c.id,notes:ev.description||'',reminderOffsets:Array.isArray(ev.reminder_offsets)?ev.reminder_offsets:[]};
   if(existing)Object.assign(existing,item);else events.push(item);
  }
  events=dedupeLocalEvents(events,remoteIds);
@@ -562,7 +593,7 @@ async function syncLocalToCloud(){
    }
    c.cloudId=remote.id;
   }
-  const cloudRows=await fetchAllCloudEvents('id,calendar_id,title,starts_at,ends_at');
+  const cloudRows=await fetchAllCloudEvents('id,calendar_id,title,starts_at,ends_at,reminder_offsets');
   const remoteById=new Map((cloudRows||[]).map(x=>[x.id,x]));
   const fingerprint=(calendarId,title,start,end)=>[calendarId,title||'',start||'',end||''].join('|');
   const remoteByFingerprint=new Map();
@@ -582,13 +613,15 @@ async function syncLocalToCloud(){
     const endDate=[next.getFullYear(),String(next.getMonth()+1).padStart(2,'0'),String(next.getDate()).padStart(2,'0')].join('-');
     end=localDateTime(endDate,'00:00');
    }else end=new Date(new Date(start).getTime()+duration*60000).toISOString();
-   const row={calendar_id:c.cloudId,created_by:currentUser.id,title:e.title,description:e.notes||null,starts_at:start,ends_at:end,timezone:'Europe/Rome',all_day:!!e.allDay};
+   const reminderOffsets=Array.isArray(e.reminderOffsets)?e.reminderOffsets.map(Number).filter(x=>[15,30,60,1440].includes(x)):[];
+    const row={calendar_id:c.cloudId,created_by:currentUser.id,title:e.title,description:e.notes||null,starts_at:start,ends_at:end,timezone:'Europe/Rome',all_day:!!e.allDay,reminder_offsets:reminderOffsets};
    let existing=e.cloudId?remoteById.get(e.cloudId):null;
    if(e.cloudId&&!existing)e.cloudId=null;
    if(!e.cloudId){
     existing=remoteByFingerprint.get(fingerprint(c.cloudId,e.title,start,end));
     if(existing){e.cloudId=existing.id;continue;}
    }
+   const oldReminderSignature=existing?JSON.stringify([existing.starts_at,existing.reminder_offsets||[]]):'';
    let result;
    if(e.cloudId&&existing){
     result=await supabaseClient.from('events').update(row).eq('id',e.cloudId).select().single();
@@ -597,6 +630,13 @@ async function syncLocalToCloud(){
    }
    if(result.error)throw result.error;
    e.cloudId=result.data.id;
+    const newReminderSignature=JSON.stringify([start,reminderOffsets]);
+    if(oldReminderSignature!==newReminderSignature){
+     const {error:deleteReminderError}=await supabaseClient.from('reminders').delete().eq('event_id',e.cloudId).is('delivered_at',null);
+     if(deleteReminderError)throw deleteReminderError;
+     const reminderRows=reminderOffsets.map(offset=>({event_id:e.cloudId,user_id:currentUser.id,remind_at:new Date(new Date(start).getTime()-offset*60000).toISOString()}));
+     if(reminderRows.length){const {error:insertReminderError}=await supabaseClient.from('reminders').upsert(reminderRows,{onConflict:'event_id,user_id,remind_at',ignoreDuplicates:true});if(insertReminderError)throw insertReminderError;}
+    }
    remoteById.set(result.data.id,result.data);
    remoteByFingerprint.set(fingerprint(c.cloudId,e.title,start,end),result.data);
   }
@@ -621,6 +661,7 @@ async function bootstrapCloud(user){
  cloudUserId=user.id;
  await syncLocalToCloud();
  await loadCloudBirthdays();
+  await loadNotificationSettings();
 }
 function showApp(user){
  currentUser=user||null;
@@ -825,6 +866,62 @@ async function loadCloudBirthdays(){
   render();
  }catch(err){console.error('Genia: caricamento compleanni',err);$('birthdayList').innerHTML='<div class="empty">Non è stato possibile caricare i compleanni dal cloud.</div>';}
 }
+
+async function loadNotificationSettings(){
+ if(!currentUser||!supabaseClient)return;
+ try{
+  const {data:pref,error}=await supabaseClient.from('user_notification_preferences').select('*').eq('user_id',currentUser.id).maybeSingle();
+  if(error)throw error;
+  if(pref)notificationPreferences={...notificationPreferences,...pref};
+  $('eventNotificationsEnabled').checked=notificationPreferences.event_notifications_enabled!==false;
+  $('birthdayNotificationsEnabled').checked=notificationPreferences.birthday_notifications_enabled!==false;
+  $('dailySummaryEnabled').checked=!!notificationPreferences.daily_summary_enabled;
+  $('dailySummaryTime').value=String(notificationPreferences.daily_summary_time||'07:30:00').slice(0,5);
+  const days=(notificationPreferences.daily_summary_days||[1,2,3,4,5]).map(Number);
+  document.querySelectorAll('[data-summary-day]').forEach(x=>x.checked=days.includes(Number(x.dataset.summaryDay)));
+  await refreshPushStatus();
+ }catch(err){console.error('Genia: impostazioni notifiche',err);$('notificationStatus').textContent='Impossibile caricare le impostazioni notifiche.';}
+}
+async function saveNotificationPreferences(){
+ if(!currentUser||!supabaseClient)return;
+ const days=Array.from(document.querySelectorAll('[data-summary-day]:checked')).map(x=>Number(x.dataset.summaryDay));
+ notificationPreferences={...notificationPreferences,event_notifications_enabled:$('eventNotificationsEnabled').checked,birthday_notifications_enabled:$('birthdayNotificationsEnabled').checked,daily_summary_enabled:$('dailySummaryEnabled').checked,daily_summary_time:$('dailySummaryTime').value||'07:30',daily_summary_days:days};
+ const {error}=await supabaseClient.from('user_notification_preferences').upsert({user_id:currentUser.id,event_notifications_enabled:notificationPreferences.event_notifications_enabled,birthday_notifications_enabled:notificationPreferences.birthday_notifications_enabled,daily_summary_enabled:notificationPreferences.daily_summary_enabled,daily_summary_time:notificationPreferences.daily_summary_time,daily_summary_days:notificationPreferences.daily_summary_days},{onConflict:'user_id'});
+ if(error){console.error('Genia: salvataggio preferenze',error);$('notificationStatus').textContent='Non è stato possibile salvare le preferenze.';}
+}
+function urlBase64ToUint8Array(value){
+ const padding='='.repeat((4-value.length%4)%4),base64=(value+padding).replace(/-/g,'+').replace(/_/g,'/');
+ return Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+}
+async function refreshPushStatus(){
+ const btn=$('enableNotifications');if(!btn)return;
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){btn.disabled=true;$('notificationStatus').textContent='Questo browser non supporta le notifiche push.';return;}
+ if(!currentUser){btn.disabled=true;$('notificationStatus').textContent='Accedi a Genia per attivare le notifiche.';return;}
+ const registration=await navigator.serviceWorker.ready,subscription=await registration.pushManager.getSubscription();
+ btn.disabled=false;btn.textContent=subscription?'Notifiche attive su questo dispositivo':'Attiva notifiche su questo dispositivo';
+ $('notificationStatus').textContent=subscription?'Questo dispositivo è registrato per ricevere le notifiche.':'Premi il pulsante per autorizzare le notifiche su questo dispositivo.';
+}
+async function enablePushNotifications(){
+ if(!currentUser||!supabaseClient){alert('Per attivare le notifiche devi accedere con il tuo account Genia.');return;}
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){alert('Le notifiche push non sono supportate da questo browser.');return;}
+ const btn=$('enableNotifications');btn.disabled=true;btn.textContent='Attivazione…';
+ try{
+  const permission=await Notification.requestPermission();if(permission!=='granted')throw new Error('Permesso notifiche non concesso. Controlla le impostazioni di Chrome.');
+  const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();if(sessionError||!session?.access_token)throw new Error('Sessione Genia non valida. Accedi nuovamente.');
+  const response=await fetch(SUPABASE_URL+'/functions/v1/genia-notifications',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},body:JSON.stringify({action:'public-key'})});
+  const result=await response.json().catch(()=>({}));if(!response.ok||!result.publicKey)throw new Error(result.error||'Impossibile configurare le notifiche.');
+  const registration=await navigator.serviceWorker.ready;let subscription=await registration.pushManager.getSubscription();
+  if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(result.publicKey)});
+  const json=subscription.toJSON();
+  const {error}=await supabaseClient.from('push_subscriptions').upsert({user_id:currentUser.id,endpoint:subscription.endpoint,p256dh:json.keys?.p256dh,auth:json.keys?.auth,updated_at:new Date().toISOString()},{onConflict:'endpoint'});
+  if(error)throw error;$('notificationStatus').textContent='Notifiche attivate su questo dispositivo.';
+ }catch(err){alert(err.message||'Errore durante l’attivazione delle notifiche.');}
+ finally{await refreshPushStatus();btn.disabled=false;}
+}
+$('enableNotifications').addEventListener('click',enablePushNotifications);
+['eventNotificationsEnabled','birthdayNotificationsEnabled','dailySummaryEnabled','dailySummaryTime'].forEach(id=>$(id).addEventListener('change',saveNotificationPreferences));
+document.querySelectorAll('[data-summary-day]').forEach(x=>x.addEventListener('change',saveNotificationPreferences));
+
 let editingBirthdayId=null;
 function renderBirthdays(){
  const list=$('birthdayList');if(!list)return;
@@ -882,12 +979,12 @@ $('pickBirthdayContact').addEventListener('click',async()=>{
  catch(err){if(err.name!=='AbortError')alert('Non è stato possibile leggere il contatto. Inserisci il numero manualmente.');}
 });
 let editingEventId=null;
-function openForm(){editingEventId=null;$('formTitle').textContent='Aggiungi un impegno';$('eventName').value='';$('eventDate').value=selected;$('eventTime').value='09:00';$('eventDuration').value='60';$('eventAllDay').checked=false;$('eventTime').disabled=false;$('eventDuration').disabled=false;$('eventNotes').value='';$('eventName').focus();}
-function editEvent(id){const ev=events.find(x=>x.id===id);if(!ev)return;editingEventId=id;$('formTitle').textContent='Modifica impegno';$('eventName').value=ev.title;$('eventDate').value=ev.date;$('eventTime').value=ev.time||'09:00';$('eventDuration').value=String(eventDuration(ev));$('eventAllDay').checked=!!ev.allDay;$('eventTime').disabled=!!ev.allDay;$('eventDuration').disabled=!!ev.allDay;$('eventCalendar').value=ev.calendarId;$('eventNotes').value=ev.notes||'';document.getElementById('eventForm').scrollIntoView({behavior:'smooth',block:'center'});}
+function openForm(){editingEventId=null;$('formTitle').textContent='Aggiungi un impegno';$('eventName').value='';$('eventDate').value=selected;$('eventTime').value='09:00';$('eventDuration').value='60';$('eventAllDay').checked=false;$('eventTime').disabled=false;$('eventDuration').disabled=false;$('eventNotes').value='';document.querySelectorAll('[data-reminder-offset]').forEach(x=>x.checked=false);$('eventName').focus();}
+function editEvent(id){const ev=events.find(x=>x.id===id);if(!ev)return;editingEventId=id;$('formTitle').textContent='Modifica impegno';$('eventName').value=ev.title;$('eventDate').value=ev.date;$('eventTime').value=ev.time||'09:00';$('eventDuration').value=String(eventDuration(ev));$('eventAllDay').checked=!!ev.allDay;$('eventTime').disabled=!!ev.allDay;$('eventDuration').disabled=!!ev.allDay;$('eventCalendar').value=ev.calendarId;$('eventNotes').value=ev.notes||'';document.querySelectorAll('[data-reminder-offset]').forEach(x=>x.checked=(ev.reminderOffsets||[]).includes(Number(x.dataset.reminderOffset)));document.getElementById('eventForm').scrollIntoView({behavior:'smooth',block:'center'});}
 $('newEvent').onclick=openForm;$('prev').onclick=()=>{view.setMonth(view.getMonth()-1);render()};$('next').onclick=()=>{view.setMonth(view.getMonth()+1);render()};
 $('eventAllDay').addEventListener('change',()=>{const checked=$('eventAllDay').checked;$('eventTime').disabled=checked;$('eventDuration').disabled=checked;if(checked)$('eventTime').value='';else if(!$('eventTime').value)$('eventTime').value='09:00';});
 $('cancelForm').onclick=()=>{$('form').reset();$('eventTime').value='09:00'};
-$('form').onsubmit=e=>{e.preventDefault();const allDay=$('eventAllDay').checked;const duration=allDay?1440:Math.max(5,Math.min(1440,Number($('eventDuration').value)||60));const previous=editingEventId?events.find(x=>x.id===editingEventId):null;const item={id:editingEventId||((crypto.randomUUID&&crypto.randomUUID())||String(Date.now())),title:$('eventName').value.trim(),date:$('eventDate').value,time:allDay?'':$('eventTime').value,durationMinutes:duration,allDay,endDate:allDay?(previous?.endDate||null):null,calendarId:$('eventCalendar').value,notes:$('eventNotes').value.trim()};if(editingEventId){const i=events.findIndex(x=>x.id===editingEventId);if(i>=0)events[i]=item;}else events.push(item);editingEventId=null;selected=$('eventDate').value;view=new Date(selected+'T12:00:00');view.setDate(1);save();$('form').reset();$('eventTime').value='09:00';$('eventDuration').value='60';$('eventTime').disabled=false;$('eventDuration').disabled=false;$('formTitle').textContent='Aggiungi un impegno';render()};
+$('form').onsubmit=e=>{e.preventDefault();const allDay=$('eventAllDay').checked;const duration=allDay?1440:Math.max(5,Math.min(1440,Number($('eventDuration').value)||60));const previous=editingEventId?events.find(x=>x.id===editingEventId):null;const item={id:editingEventId||((crypto.randomUUID&&crypto.randomUUID())||String(Date.now())),title:$('eventName').value.trim(),date:$('eventDate').value,time:allDay?'':$('eventTime').value,durationMinutes:duration,allDay,endDate:allDay?(previous?.endDate||null):null,calendarId:$('eventCalendar').value,notes:$('eventNotes').value.trim(),reminderOffsets:Array.from(document.querySelectorAll('[data-reminder-offset]:checked')).map(x=>Number(x.dataset.reminderOffset))};if(editingEventId){const i=events.findIndex(x=>x.id===editingEventId);if(i>=0)events[i]=item;}else events.push(item);editingEventId=null;selected=$('eventDate').value;view=new Date(selected+'T12:00:00');view.setDate(1);save();$('form').reset();$('eventTime').value='09:00';$('eventDuration').value='60';$('eventTime').disabled=false;$('eventDuration').disabled=false;$('formTitle').textContent='Aggiungi un impegno';render()};
 function moveCalendar(id,direction){
  const i=calendars.findIndex(c=>c.id===id),j=i+direction;if(i<0||j<0||j>=calendars.length)return;
  [calendars[i],calendars[j]]=[calendars[j],calendars[i]];save();render();
