@@ -465,6 +465,14 @@ async function syncGoogleCalendar(showResult=false){
   if(btn){btn.disabled=false;btn.textContent='Sincronizza ora';}
  }
 }
+// Aggiorna anche gli eventi creati su Google mentre Genia è aperta.
+let googleAutoSyncTimer=null;
+function startGoogleAutoSync(){
+ if(googleAutoSyncTimer!==null)return;
+ googleAutoSyncTimer=setInterval(()=>{if(currentUser&&!document.hidden)syncGoogleCalendar(false)},5*60*1000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentUser)syncGoogleCalendar(false)});
+}
+startGoogleAutoSync();
 async function syncLocalToCloud(){
  if(!currentUser)return;
  if(cloudSyncBusy){cloudSyncPending=true;return;}
