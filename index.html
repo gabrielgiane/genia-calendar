@@ -491,16 +491,20 @@ async function syncLocalToCloud(){
   const {data:remoteCals,error:calErr}=await supabaseClient.from('calendars').select('*');
   if(calErr)throw calErr;
   for(const remote of (remoteCals||[])){
-   if(!calendars.some(c=>c.name.toLocaleLowerCase('it-IT')===remote.name.toLocaleLowerCase('it-IT'))){
+   if(!calendars.some(c=>c.cloudId===remote.id||c.name.toLocaleLowerCase('it-IT')===remote.name.toLocaleLowerCase('it-IT'))){
     calendars.push({id:remote.id,cloudId:remote.id,name:remote.name,color:remote.color||colors[calendars.length%colors.length]});
    }
   }
   const remoteByName=new Map((remoteCals||[]).map(c=>[c.name.toLocaleLowerCase('it-IT'),c]));
   for(const c of calendars){
-   let remote=remoteByName.get(c.name.toLocaleLowerCase('it-IT'));
+   let remote=c.cloudId?(remoteCals||[]).find(x=>x.id===c.cloudId):null;
+   if(!remote)remote=remoteByName.get(c.name.toLocaleLowerCase('it-IT'));
    if(!remote){
     const {data,error}=await supabaseClient.from('calendars').insert({name:c.name,owner_id:currentUser.id,color:c.color,is_personal:c.id==='personal',description:null}).select().single();
     if(error)throw error; remote=data; remoteByName.set(c.name.toLocaleLowerCase('it-IT'),remote);
+   }else if(remote.name!==c.name||remote.color!==c.color){
+    const {data,error}=await supabaseClient.from('calendars').update({name:c.name,color:c.color}).eq('id',remote.id).select().single();
+    if(error)throw error; remote=data;
    }
    c.cloudId=remote.id;
   }
