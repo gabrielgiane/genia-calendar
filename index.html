@@ -566,8 +566,10 @@ function startGoogleAutoSync(){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentUser)syncGoogleCalendar(false)});
 }
 startGoogleAutoSync();
-async function syncLocalToCloud(){
+async function syncLocalToCloud(eventIds=null){
  if(!currentUser)return;
+ const targeted=Array.isArray(eventIds);
+ const targetIds=targeted?new Set(eventIds.map(String)):null;
  if(cloudSyncBusy){cloudSyncPending=true;return;}
  cloudSyncBusy=true;
  let rerun=false;
@@ -593,7 +595,17 @@ async function syncLocalToCloud(){
    }
    c.cloudId=remote.id;
   }
-  const cloudRows=await fetchAllCloudEvents('id,calendar_id,title,starts_at,ends_at,reminder_offsets');
+  let cloudRows=[];
+  if(targeted){
+   const cloudIds=events.filter(e=>targetIds.has(String(e.id))&&e.cloudId).map(e=>e.cloudId);
+   if(cloudIds.length){
+    const {data,error}=await supabaseClient.from('events').select('id,calendar_id,title,starts_at,ends_at,reminder_offsets').in('id',cloudIds);
+    if(error)throw error;
+    cloudRows=data||[];
+   }
+  }else{
+   cloudRows=await fetchAllCloudEvents('id,calendar_id,title,starts_at,ends_at,reminder_offsets');
+  }
   const remoteById=new Map((cloudRows||[]).map(x=>[x.id,x]));
   const fingerprint=(calendarId,title,start,end)=>[calendarId,title||'',start||'',end||''].join('|');
   const remoteByFingerprint=new Map();
@@ -601,7 +613,8 @@ async function syncLocalToCloud(){
    const key=fingerprint(x.calendar_id,x.title,x.starts_at,x.ends_at);
    if(!remoteByFingerprint.has(key))remoteByFingerprint.set(key,x);
   }
-  for(const e of events){
+  const eventsToSync=targeted?events.filter(e=>targetIds.has(String(e.id))):events;
+  for(const e of eventsToSync){
    const c=calendars.find(x=>x.id===e.calendarId);
    if(!c?.cloudId)continue;
    const start=localDateTime(e.date,e.allDay?'00:00':e.time);
@@ -614,12 +627,12 @@ async function syncLocalToCloud(){
     end=localDateTime(endDate,'00:00');
    }else end=new Date(new Date(start).getTime()+duration*60000).toISOString();
    const reminderOffsets=Array.isArray(e.reminderOffsets)?e.reminderOffsets.map(Number).filter(x=>[15,30,60,1440].includes(x)):[];
-    const row={calendar_id:c.cloudId,created_by:currentUser.id,title:e.title,description:e.notes||null,starts_at:start,ends_at:end,timezone:'Europe/Rome',all_day:!!e.allDay,reminder_offsets:reminderOffsets};
+   const row={calendar_id:c.cloudId,created_by:currentUser.id,title:e.title,description:e.notes||null,starts_at:start,ends_at:end,timezone:'Europe/Rome',all_day:!!e.allDay,reminder_offsets:reminderOffsets};
    let existing=e.cloudId?remoteById.get(e.cloudId):null;
    if(e.cloudId&&!existing)e.cloudId=null;
    if(!e.cloudId){
     existing=remoteByFingerprint.get(fingerprint(c.cloudId,e.title,start,end));
-    if(existing){e.cloudId=existing.id;}
+    if(existing)e.cloudId=existing.id;
    }
    const oldReminderSignature=existing?JSON.stringify([existing.starts_at,existing.reminder_offsets||[]]):'';
    let result;
@@ -630,21 +643,28 @@ async function syncLocalToCloud(){
    }
    if(result.error)throw result.error;
    e.cloudId=result.data.id;
-    const newReminderSignature=JSON.stringify([start,reminderOffsets]);
-    if(oldReminderSignature!==newReminderSignature){
-     const {error:deleteReminderError}=await supabaseClient.from('reminders').delete().eq('event_id',e.cloudId).is('delivered_at',null);
-     if(deleteReminderError)throw deleteReminderError;
-     const reminderRows=reminderOffsets.map(offset=>({event_id:e.cloudId,user_id:currentUser.id,remind_at:new Date(new Date(start).getTime()-offset*60000).toISOString()}));
-     if(reminderRows.length){const {error:insertReminderError}=await supabaseClient.from('reminders').upsert(reminderRows,{onConflict:'event_id,user_id,remind_at',ignoreDuplicates:true});if(insertReminderError)throw insertReminderError;}
+   const newReminderSignature=JSON.stringify([start,reminderOffsets]);
+   if(oldReminderSignature!==newReminderSignature){
+    const {error:deleteReminderError}=await supabaseClient.from('reminders').delete().eq('event_id',e.cloudId).is('delivered_at',null);
+    if(deleteReminderError)throw deleteReminderError;
+    const reminderRows=reminderOffsets.map(offset=>({event_id:e.cloudId,user_id:currentUser.id,remind_at:new Date(new Date(start).getTime()-offset*60000).toISOString()}));
+    if(reminderRows.length){
+     const {error:insertReminderError}=await supabaseClient.from('reminders').upsert(reminderRows,{onConflict:'event_id,user_id,remind_at',ignoreDuplicates:true});
+     if(insertReminderError)throw insertReminderError;
     }
+   }
    remoteById.set(result.data.id,result.data);
    remoteByFingerprint.set(fingerprint(c.cloudId,e.title,start,end),result.data);
+   // Salva subito il collegamento cloud: se la fase promemoria fallisce, il retry aggiorna
+   // lo stesso impegno invece di crearne un duplicato.
+   localStorage.setItem('genia_events',JSON.stringify(events));
   }
   localStorage.setItem('genia_calendars',JSON.stringify(calendars));
   localStorage.setItem('genia_events',JSON.stringify(events));
-  await pullCloudEvents();
+  if(!targeted)await pullCloudEvents();
   $('accountStatus').textContent=currentUser.email+' · sincronizzato';
  }catch(err){
+  try{localStorage.setItem('genia_events',JSON.stringify(events));}catch(storageError){console.warn('Genia: impossibile salvare i collegamenti cloud',storageError);}
   $('accountStatus').textContent=currentUser.email+' · errore sincronizzazione';
   console.error('Genia cloud sync:',err);
  }finally{
@@ -652,7 +672,7 @@ async function syncLocalToCloud(){
   if(cloudSyncPending && currentUser){cloudSyncPending=false;rerun=true;}
  }
  if(rerun)await syncLocalToCloud();
- else if(currentUser)await syncGoogleCalendar(false);
+ else if(currentUser&&!targeted)await syncGoogleCalendar(false);
 }
 async function bootstrapCloud(user){
  if(!user || cloudUserId===user.id)return;
@@ -757,13 +777,13 @@ if(supabaseClient){
 
 
 function iso(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
-function save(){
+function save(eventIds=null){
  events=dedupeLocalEvents(events);
  try{
   localStorage.setItem('genia_calendars',JSON.stringify(calendars));
   localStorage.setItem('genia_events',JSON.stringify(events));
  }catch(err){console.error('Genia: salvataggio locale non disponibile',err);alert('Il browser non permette di salvare i dati su questo dispositivo. Prova ad aprire Genia con Chrome.')}
- if(currentUser)syncLocalToCloud();
+ if(currentUser&&(!Array.isArray(eventIds)||eventIds.length))syncLocalToCloud(eventIds);
 }
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function isProtectedCalendar(c){return !!c&&(c.id==='holidays'||c.id==='birthdays'||['google calendar','festività','compleanni'].includes(String(c.name||'').trim().toLocaleLowerCase('it-IT')))}
@@ -847,7 +867,7 @@ function renderEventList(){
  $('eventList').innerHTML=list.length?list.map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return e.isHoliday?'<div class="eventrow"><div><b>Festività · '+esc(e.title)+'</b><span class="muted">Festività nazionale italiana · Tutto il giorno</span></div></div>':e.isBirthday?`<div class="eventrow"><div><b>🎂 ${esc(e.title)}</b><span class="muted">Compleanno · ${e.age} anni · ${esc(e.birthDateLabel)}</span>${e.whatsappUrl?`<a class="birthday-whatsapp" href="${e.whatsappUrl}" target="_blank" rel="noopener">Apri WhatsApp con gli auguri</a>`:''}</div><button type="button" class="ghost" data-birthday-edit="${esc(e.id.slice(9))}" title="Modifica compleanno" aria-label="Modifica compleanno">✎</button><button type="button" class="ghost" data-birthday-delete="${esc(e.id.slice(9))}" title="Elimina compleanno" aria-label="Elimina compleanno">×</button></div>`:`<div class="eventrow"><div><b>${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</b><span class="muted">${eventDuration(e)} min · ${esc(c?.name||'')} ${e.notes?'· '+esc(e.notes):''}</span></div><button class="ghost" data-edit="${e.id}" title="Modifica">✎</button><button class="ghost" data-delete="${e.id}" title="Elimina">✕</button></div>`}).join(''):'<div class="empty">Nessun impegno per questo giorno.</div>';
  renderDailyLoad();
  document.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>editEvent(b.dataset.edit)));
- document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(confirm('Eliminare questo appuntamento?')){const removed=events.find(e=>e.id===b.dataset.delete);if(currentUser&&removed?.cloudId){const {error}=await supabaseClient.from('events').delete().eq('id',removed.cloudId);if(error){alert('Non è stato possibile eliminare l’impegno dal cloud: '+error.message);return;}}events=events.filter(e=>e.id!==b.dataset.delete);save();render()}}));
+ document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(confirm('Eliminare questo appuntamento?')){const removed=events.find(e=>e.id===b.dataset.delete);if(currentUser&&removed?.cloudId){const {error}=await supabaseClient.from('events').delete().eq('id',removed.cloudId);if(error){alert('Non è stato possibile eliminare l’impegno dal cloud: '+error.message);return;}}events=events.filter(e=>e.id!==b.dataset.delete);save([]);render()}}));
 }
 function birthdayStorageKey(){return currentUser?'genia_birthdays_'+currentUser.id:'genia_birthdays'}
 function birthdaysForView(){
@@ -1041,7 +1061,7 @@ function editEvent(id){const ev=events.find(x=>x.id===id);if(!ev)return;editingE
 $('newEvent').onclick=openForm;$('prev').onclick=()=>{view.setMonth(view.getMonth()-1);render()};$('next').onclick=()=>{view.setMonth(view.getMonth()+1);render()};
 $('eventAllDay').addEventListener('change',()=>{const checked=$('eventAllDay').checked;$('eventTime').disabled=checked;$('eventDuration').disabled=checked;if(checked)$('eventTime').value='';else if(!$('eventTime').value)$('eventTime').value='09:00';});
 $('cancelForm').onclick=()=>{$('form').reset();$('eventTime').value='09:00'};
-$('form').onsubmit=e=>{e.preventDefault();const allDay=$('eventAllDay').checked;const duration=allDay?1440:Math.max(5,Math.min(1440,Number($('eventDuration').value)||60));const previous=editingEventId?events.find(x=>x.id===editingEventId):null;const item={id:editingEventId||((crypto.randomUUID&&crypto.randomUUID())||String(Date.now())),title:$('eventName').value.trim(),date:$('eventDate').value,time:allDay?'':$('eventTime').value,durationMinutes:duration,allDay,endDate:allDay?(previous?.endDate||null):null,calendarId:$('eventCalendar').value,notes:$('eventNotes').value.trim(),reminderOffsets:Array.from(document.querySelectorAll('[data-reminder-offset]:checked')).map(x=>Number(x.dataset.reminderOffset))};if(editingEventId){const i=events.findIndex(x=>x.id===editingEventId);if(i>=0)events[i]=item;}else events.push(item);editingEventId=null;selected=$('eventDate').value;view=new Date(selected+'T12:00:00');view.setDate(1);save();$('form').reset();$('eventTime').value='09:00';$('eventDuration').value='60';$('eventTime').disabled=false;$('eventDuration').disabled=false;$('formTitle').textContent='Aggiungi un impegno';render()};
+$('form').onsubmit=e=>{e.preventDefault();const allDay=$('eventAllDay').checked;const duration=allDay?1440:Math.max(5,Math.min(1440,Number($('eventDuration').value)||60));const previous=editingEventId?events.find(x=>x.id===editingEventId):null;const item={id:editingEventId||((crypto.randomUUID&&crypto.randomUUID())||String(Date.now())),cloudId:previous?.cloudId||null,title:$('eventName').value.trim(),date:$('eventDate').value,time:allDay?'':$('eventTime').value,durationMinutes:duration,allDay,endDate:allDay?(previous?.endDate||null):null,calendarId:$('eventCalendar').value,notes:$('eventNotes').value.trim(),reminderOffsets:Array.from(document.querySelectorAll('[data-reminder-offset]:checked')).map(x=>Number(x.dataset.reminderOffset))};if(editingEventId){const i=events.findIndex(x=>x.id===editingEventId);if(i>=0)events[i]=item;}else events.push(item);editingEventId=null;selected=$('eventDate').value;view=new Date(selected+'T12:00:00');view.setDate(1);save([item.id]);$('form').reset();$('eventTime').value='09:00';$('eventDuration').value='60';$('eventTime').disabled=false;$('eventDuration').disabled=false;$('formTitle').textContent='Aggiungi un impegno';render()};
 function moveCalendar(id,direction){
  const i=calendars.findIndex(c=>c.id===id),j=i+direction;if(i<0||j<0||j>=calendars.length)return;
  [calendars[i],calendars[j]]=[calendars[j],calendars[i]];save();render();
@@ -1104,8 +1124,8 @@ function geniaParse(){
    .replace(/\b([01]?\d|2[0-3])(?:[:.]([0-5]\d))?\b/,'').trim();
  if(!title)title='Nuovo impegno';
  const cal=calendars.find(c=>low.includes(c.name.toLocaleLowerCase('it-IT')))||calendars[0];
- events.push({id:String(Date.now()),title,date:iso(date),time,durationMinutes:60,calendarId:cal.id,notes:'Inserito con Genia (modalità locale)'});
- selected=iso(date);view=new Date(date.getFullYear(),date.getMonth(),1);save();$('geniaCommand').value='';
+ const created={id:String(Date.now()),title,date:iso(date),time,durationMinutes:60,calendarId:cal.id,notes:'Inserito con Genia (modalità locale)'};events.push(created);
+ selected=iso(date);view=new Date(date.getFullYear(),date.getMonth(),1);save([created.id]);$('geniaCommand').value='';
  $('geniaNotice').textContent='Aggiunto “'+title+'” per '+date.toLocaleDateString('it-IT')+' alle '+time+' nel calendario '+cal.name+'. Controlla i dettagli.';
  render();
 }
