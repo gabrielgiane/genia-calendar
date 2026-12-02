@@ -619,7 +619,7 @@ async function syncLocalToCloud(){
    if(e.cloudId&&!existing)e.cloudId=null;
    if(!e.cloudId){
     existing=remoteByFingerprint.get(fingerprint(c.cloudId,e.title,start,end));
-    if(existing){e.cloudId=existing.id;continue;}
+    if(existing){e.cloudId=existing.id;}
    }
    const oldReminderSignature=existing?JSON.stringify([existing.starts_at,existing.reminder_offsets||[]]):'';
    let result;
