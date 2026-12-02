@@ -369,9 +369,20 @@ function cloudLocalDate(isoValue){
  const v=Object.fromEntries(parts.map(p=>[p.type,p.value]));
  return {date:v.year+'-'+v.month+'-'+v.day,time:v.hour+':'+v.minute};
 }
+async function fetchAllCloudEvents(columns='*',orderBy='starts_at'){
+ const rows=[];const pageSize=1000;
+ for(let from=0;;from+=pageSize){
+  let query=supabaseClient.from('events').select(columns);
+  if(orderBy)query=query.order(orderBy);
+  const {data,error}=await query.range(from,from+pageSize-1);
+  if(error)throw error;
+  rows.push(...(data||[]));
+  if(!data||data.length<pageSize)break;
+ }
+ return rows;
+}
 async function pullCloudEvents(){
- const {data:allEvents,error:eventErr}=await supabaseClient.from('events').select('*').order('starts_at');
- if(eventErr)throw eventErr;
+ const allEvents=await fetchAllCloudEvents('*','starts_at');
  const allowedIds=new Set(calendars.map(c=>c.cloudId).filter(Boolean));
  const remoteEvents=(allEvents||[]).filter(x=>allowedIds.has(x.calendar_id));
  const remoteIds=new Set(remoteEvents.map(x=>x.id));
@@ -452,8 +463,7 @@ async function syncLocalToCloud(){
    }
    c.cloudId=remote.id;
   }
-  const {data:cloudRows,error:cloudErr}=await supabaseClient.from('events').select('id,calendar_id,title,starts_at,ends_at');
-  if(cloudErr)throw cloudErr;
+  const cloudRows=await fetchAllCloudEvents('id,calendar_id,title,starts_at,ends_at');
   const remoteById=new Map((cloudRows||[]).map(x=>[x.id,x]));
   const fingerprint=(calendarId,title,start,end)=>[calendarId,title||'',start||'',end||''].join('|');
   const remoteByFingerprint=new Map();
