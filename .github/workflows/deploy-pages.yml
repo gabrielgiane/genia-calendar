@@ -42,3 +42,5 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+
+# Publish the birthday edit-form fix from commit 2b9c0df.
