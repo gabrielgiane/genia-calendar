@@ -343,9 +343,12 @@ function readLocal(key,fallback){
  try{const raw=localStorage.getItem(key);return raw===null?fallback:JSON.parse(raw)}
  catch(err){console.warn('Genia: archivio locale non leggibile',key,err);return fallback}
 }
-let calendars=readLocal('genia_calendars',null)||[{id:'personal',name:'Personale',color:colors[0]},{id:'work',name:'Lavoro',color:colors[1]},{id:'family',name:'Famiglia',color:colors[2]}];
+let calendars=readLocal('genia_calendars',null)||[{id:'personal',name:'Google Calendar',color:colors[0]},{id:'work',name:'Lavoro',color:colors[1]},{id:'family',name:'Famiglia',color:colors[2]}];
 let events=readLocal('genia_events',[]);
-if(!Array.isArray(calendars)||!calendars.length)calendars=[{id:'personal',name:'Personale',color:colors[0]},{id:'work',name:'Lavoro',color:colors[1]},{id:'family',name:'Famiglia',color:colors[2]}];
+if(!Array.isArray(calendars)||!calendars.length)calendars=[{id:'personal',name:'Google Calendar',color:colors[0]},{id:'work',name:'Lavoro',color:colors[1]},{id:'family',name:'Famiglia',color:colors[2]}];
+// Rinomina il calendario personale già esistente senza modificarne ID, eventi o collegamenti Google.
+const personalCalendar=calendars.find(c=>c.id==='personal');
+if(personalCalendar&&personalCalendar.name==='Personale'){personalCalendar.name='Google Calendar';try{localStorage.setItem('genia_calendars',JSON.stringify(calendars))}catch(err){console.warn('Genia: impossibile salvare il nome del calendario',err)}}
 if(!Array.isArray(events))events=[];
 let visible=new Set(calendars.map(c=>c.id));
 const $=id=>document.getElementById(id);
