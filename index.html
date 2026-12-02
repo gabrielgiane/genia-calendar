@@ -384,7 +384,12 @@ async function fetchAllCloudEvents(columns='*',orderBy='starts_at'){
 function dedupeLocalEvents(list,preferredCloudIds=new Set()){
  const unique=new Map();
  for(const ev of list){
-  const key=JSON.stringify([ev.calendarId,ev.title||'',ev.date||'',ev.time||'',!!ev.allDay,Number(ev.durationMinutes)||60,ev.endDate||'',ev.notes||'']);
+  // Lo stesso ID cloud identifica sempre lo stesso appuntamento:
+  // accorpa prima per ID, anche se vecchie copie locali hanno metadati diversi.
+  const key=ev.cloudId?'cloud:'+String(ev.cloudId):'local:'+JSON.stringify([
+   ev.calendarId,ev.title||'',ev.date||'',ev.time||'',!!ev.allDay,
+   Number(ev.durationMinutes)||60,ev.endDate||'',ev.notes||''
+  ]);
   const old=unique.get(key);
   if(!old){unique.set(key,ev);continue;}
   const oldPreferred=old.cloudId&&preferredCloudIds.has(old.cloudId);
