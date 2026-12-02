@@ -1001,7 +1001,12 @@ function openBirthdayForm(b=null){
  $('birthdayMessage').value=b?.whatsapp_message||'';
  $('saveBirthdayBtn').textContent=b?'Salva modifiche':'Salva';
  $('birthdayForm').hidden=false;
- $('birthdayFirstName').focus();
+ // Il modulo è nel menu laterale: aprilo anche quando si modifica dalla vista calendario.
+ $('sideDrawer').classList.add('open');
+ $('drawerBackdrop').classList.add('open');
+ $('menuBtn').setAttribute('aria-expanded','true');
+ // Non mettere il focus su un input: su Android farebbe comparire subito la tastiera.
+ requestAnimationFrame(()=> $('birthdayForm').scrollIntoView({behavior:'smooth',block:'nearest'}));
 }
 function closeBirthdayForm(){$('birthdayForm').reset();$('birthdayForm').hidden=true;editingBirthdayId=null;}
 $('menuBtn').addEventListener('click',()=>{const open=!$('sideDrawer').classList.contains('open');$('sideDrawer').classList.toggle('open',open);$('drawerBackdrop').classList.toggle('open',open);$('menuBtn').setAttribute('aria-expanded',String(open));});
