@@ -523,9 +523,10 @@ async function pullCloudEvents(){
  localStorage.setItem('genia_events',JSON.stringify(events));
  render();
 }
-let googleSyncBusy=false;
+let googleSyncBusy=false,googleSyncPending=false;
 async function syncGoogleCalendar(showResult=false){
- if(!currentUser||!supabaseClient||googleSyncBusy)return;
+ if(!currentUser||!supabaseClient)return;
+ if(googleSyncBusy){googleSyncPending=true;return;}
  googleSyncBusy=true;
  const btn=$('googleSyncBtn');
  if(btn){btn.disabled=true;btn.textContent='Sincronizzazione…';}
@@ -557,6 +558,7 @@ async function syncGoogleCalendar(showResult=false){
  }finally{
   googleSyncBusy=false;
   if(btn){btn.disabled=false;btn.textContent='Sincronizza ora';}
+  if(googleSyncPending&&currentUser){googleSyncPending=false;syncGoogleCalendar(false);}
  }
 }
 // Aggiorna anche gli eventi creati su Google mentre Genia è aperta.
@@ -673,9 +675,10 @@ async function syncLocalToCloud(eventIds=null){
   if(cloudSyncPending && currentUser){cloudSyncPending=false;rerun=true;}
  }
  const queuedEventIds=Array.from(cloudSyncPendingEventIds);cloudSyncPendingEventIds.clear();
- if(queuedEventIds.length&&currentUser)await syncLocalToCloud(queuedEventIds);
- if(rerun&&currentUser)await syncLocalToCloud();
- else if(currentUser&&!targeted)await syncGoogleCalendar(false);
+ if(queuedEventIds.length&&currentUser){await syncLocalToCloud(queuedEventIds);return;}
+ if(rerun&&currentUser){await syncLocalToCloud();return;}
+ // Dopo aver salvato anche un singolo evento nel cloud, avvia subito Google.
+ if(currentUser)await syncGoogleCalendar(false);
 }
 async function bootstrapCloud(user){
  if(!user || cloudUserId===user.id)return;
