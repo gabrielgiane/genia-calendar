@@ -1168,7 +1168,7 @@ function geniaParse(){
  }
  let time='09:00',timeText='';
  const hourWords=Object.keys(numbers).filter(k=>numbers[k]<=23).join('|');
- const timeRegex=new RegExp('\\balle\\s+('+'\\d{1,2}|'+hourWords+')(?:\\s+e\\s+(trenta|quindici|quarantacinque|mezzo|mezza))?\\b');
+ const timeRegex=new RegExp('\\b(?:alle|ore)\\s+('+'\\d{1,2}|'+hourWords+')(?:\\s+e\\s+(trenta|quindici|quarantacinque|mezzo|mezza))?\\b');
  const timeMatch=normalized.match(timeRegex);
  if(timeMatch){
   const hour=Number(timeMatch[1])||numbers[timeMatch[1]],minuteWord=timeMatch[2];
@@ -1176,7 +1176,7 @@ function geniaParse(){
   if(hour<0||hour>23){notice.textContent='L’orario indicato non è valido. Scrivi un orario tra 00 e 23.';return;}
   time=String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0');timeText=timeMatch[0];
  }else{
-  const numericTime=normalized.match(/\balle\s*(\d{1,2})(?:[:.]([0-5]\d))?\b/);
+  const numericTime=normalized.match(/\b(?:alle|ore)\s*(\d{1,2})(?:[:.]([0-5]\d))?\b/);
   if(numericTime){const hour=Number(numericTime[1]);if(hour>23){notice.textContent='L’orario indicato non è valido.';return;}time=String(hour).padStart(2,'0')+':'+(numericTime[2]||'00');timeText=numericTime[0];}
  }
  let title=raw;
@@ -1185,7 +1185,7 @@ function geniaParse(){
   const pos=title.toLocaleLowerCase('it-IT').indexOf(value);
   if(pos>=0)title=title.slice(0,pos)+' '+title.slice(pos+value.length);
  });
- title=title.replace(/\b(dopodomani|domani|oggi|lunedì|lunedi|martedì|martedi|mercoledì|mercoledi|giovedì|giovedi|venerdì|venerdi|sabato|domenica|alle|il|per)\b/ig,' ')
+ title=title.replace(/\b(dopodomani|domani|oggi|lunedì|lunedi|martedì|martedi|mercoledì|mercoledi|giovedì|giovedi|venerdì|venerdi|sabato|domenica|alle|ore|il|per)\b/ig,' ')
   .replace(/\b(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b/ig,' ')
   .replace(/\s+/g,' ').replace(/^[\s,.-]+|[\s,.-]+$/g,'').trim();
  if(!title)title='Nuovo impegno';
