@@ -627,7 +627,7 @@ async function cleanupGoogleDuplicates(){
  let totalDeleted=0;
  const runCleanup=async()=>{
   googleSyncBusy=true;
-  let remaining=1;
+  let remaining=1,lockRetries=0;
   try{
    while(remaining>0){
     const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
@@ -639,11 +639,14 @@ async function cleanupGoogleDuplicates(){
     });
     const result=await response.json().catch(()=>({}));
     if(response.status===409){
+     lockRetries++;
+     if(lockRetries>24)throw new Error('Un’altra sincronizzazione continua a occupare il collegamento. Riprova tra qualche minuto.');
      $('googleCalendarNotice').textContent='È in corso un’altra sincronizzazione. Attendo e riprovo la pulizia…';
      await new Promise(resolve=>setTimeout(resolve,5000));
      continue;
     }
     if(!response.ok||!result.ok)throw new Error(result.error||'Pulizia dei duplicati non riuscita.');
+    lockRetries=0;
     totalDeleted+=Number(result.deleted||0);
     remaining=Number(result.remaining||0);
     $('googleCalendarNotice').textContent='Pulizia Google in corso: eliminate '+totalDeleted+' copie duplicate. Ne restano da controllare '+remaining+'.';
