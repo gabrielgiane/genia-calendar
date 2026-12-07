@@ -715,6 +715,11 @@ async function syncLocalToCloud(eventIds=null){
    let result;
    if(e.cloudId&&existing){
     result=await supabaseClient.from('events').update(row).eq('id',e.cloudId).select().single();
+   }else if(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(e.id||''))){
+    // The local UUID is also the cloud primary key: retries or two open tabs
+    // cannot insert a second cloud row for the same Genia event.
+    row.id=String(e.id);
+    result=await supabaseClient.from('events').upsert(row,{onConflict:'id'}).select().single();
    }else{
     result=await supabaseClient.from('events').insert(row).select().single();
    }
