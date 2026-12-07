@@ -360,6 +360,7 @@ main#appMain{min-width:0}
   </section>
   <button class="secondary addcal" id="googleConnectBtn" style="margin-top:9px">Collega Google Calendar</button>
   <button class="secondary addcal" id="googleSyncBtn" style="margin-top:8px">Sincronizza ora</button>
+  <button class="secondary addcal" id="googleCleanupBtn" style="margin-top:8px">Pulisci duplicati Google</button>
   <div class="notice" id="googleCalendarNotice">Collega Google Calendar per sincronizzare gli appuntamenti in entrambe le direzioni.</div>
   <div class="drawer-divider"></div>
   <section class="birthday-tools">
@@ -618,6 +619,71 @@ function startGoogleAutoSync(){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentUser)syncGoogleCalendar(false)});
 }
 startGoogleAutoSync();
+async function cleanupGoogleDuplicates(){
+ if(!currentUser||!supabaseClient)return;
+ if(!confirm('Genia controllerà gli eventi creati o collegati a Genia su Google Calendar. Per ogni copia perfettamente identica ne conserverà una ed eliminerà le altre. Vuoi procedere?'))return;
+ const btn=$('googleCleanupBtn');
+ if(btn){btn.disabled=true;btn.textContent='Pulizia in corso…';}
+ let totalDeleted=0;
+ const runCleanup=async()=>{
+  googleSyncBusy=true;
+  let remaining=1;
+  try{
+   while(remaining>0){
+    const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
+    if(sessionError||!session?.access_token)throw new Error('Sessione Genia non valida. Accedi nuovamente.');
+    const response=await fetch(SUPABASE_URL+'/functions/v1/google-calendar-cleanup',{
+     method:'POST',
+     headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},
+     body:JSON.stringify({batch_size:1200})
+    });
+    const result=await response.json().catch(()=>({}));
+    if(response.status===409){
+     $('googleCalendarNotice').textContent='È in corso un’altra sincronizzazione. Attendo e riprovo la pulizia…';
+     await new Promise(resolve=>setTimeout(resolve,5000));
+     continue;
+    }
+    if(!response.ok||!result.ok)throw new Error(result.error||'Pulizia dei duplicati non riuscita.');
+    totalDeleted+=Number(result.deleted||0);
+    remaining=Number(result.remaining||0);
+    $('googleCalendarNotice').textContent='Pulizia Google in corso: eliminate '+totalDeleted+' copie duplicate. Ne restano da controllare '+remaining+'.';
+    if(Number(result.failed||0)>0)throw new Error('Google non ha permesso di eliminare '+result.failed+' copie. Puoi riprovare la pulizia.');
+    if(remaining>0&&Number(result.deleted||0)===0)throw new Error('La pulizia non sta avanzando. Riprova tra qualche minuto.');
+   }
+  }finally{googleSyncBusy=false;}
+ };
+ try{
+  const lockName='genia-google-sync-'+currentUser.id;
+  if(navigator.locks&&navigator.locks.request){
+   await navigator.locks.request(lockName,{mode:'exclusive'},runCleanup);
+  }else{
+   const storageKey='genia-google-sync-lock-'+currentUser.id;
+   const now=Date.now();
+   let existing=null;
+   try{existing=JSON.parse(localStorage.getItem(storageKey)||'null')}catch(_){}
+   if(existing&&existing.expires>now&&existing.owner!==googleSyncLockOwner)throw new Error('Un’altra finestra di Genia sta sincronizzando. Chiudila e riprova.');
+   const writeLease=()=>localStorage.setItem(storageKey,JSON.stringify({owner:googleSyncLockOwner,expires:Date.now()+9*60*1000}));
+   writeLease();
+   const heartbeat=setInterval(()=>{
+    try{const lease=JSON.parse(localStorage.getItem(storageKey)||'null');if(lease?.owner===googleSyncLockOwner)writeLease();}catch(_){}
+   },60000);
+   try{await runCleanup();}
+   finally{
+    clearInterval(heartbeat);
+    try{const lease=JSON.parse(localStorage.getItem(storageKey)||'null');if(lease?.owner===googleSyncLockOwner)localStorage.removeItem(storageKey);}catch(_){}
+   }
+  }
+  $('googleCalendarNotice').textContent='Pulizia completata: eliminate '+totalDeleted+' copie duplicate. È rimasta una copia per ogni evento identico.';
+  await syncGoogleCalendar(false);
+  alert('Pulizia completata. Ho eliminato '+totalDeleted+' copie duplicate da Google Calendar e conservato una sola copia per ogni evento identico.');
+ }catch(err){
+  $('googleCalendarNotice').textContent='Pulizia non completata: '+(err.message||'riprova più tardi');
+  console.error('Genia Google cleanup:',err);
+  alert(err.message||'Errore durante la pulizia di Google Calendar.');
+ }finally{
+  if(btn){btn.disabled=false;btn.textContent='Pulisci duplicati Google';}
+ }
+}
 async function syncLocalToCloud(eventIds=null){
  if(!currentUser)return;
  const targeted=Array.isArray(eventIds);
@@ -819,6 +885,7 @@ $('googleConnectBtn').addEventListener('click',async()=>{
  }
 });
 $('googleSyncBtn').addEventListener('click',()=>syncGoogleCalendar(true));
+$('googleCleanupBtn').addEventListener('click',cleanupGoogleDuplicates);
 $('logoutBtn').addEventListener('click',async()=>{
  if(supabaseClient) await supabaseClient.auth.signOut();
  currentUser=null;cloudUserId=null;cloudSyncPending=false;birthdays=readLocal('genia_birthdays',[]);$('appMain').hidden=true;$('authScreen').hidden=false;
