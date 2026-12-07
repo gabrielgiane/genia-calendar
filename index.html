@@ -541,7 +541,8 @@ async function syncGoogleCalendar(showResult=false){
   });
   const result=await response.json().catch(()=>({}));
   if(response.status===409){
-   $('googleCalendarNotice').textContent='Google non è ancora collegato. Premi “Collega Google Calendar”.';
+   const busy=String(result.error||'').toLocaleLowerCase('it-IT').includes('già in corso');
+   $('googleCalendarNotice').textContent=busy?'Sincronizzazione Google già in corso. Attendi qualche minuto.':'Google non è collegato. Premi “Collega Google Calendar”.';
    return;
   }
   if(!response.ok||!result.ok)throw new Error(result.error||'Sincronizzazione Google non riuscita.');
@@ -1087,7 +1088,7 @@ $('pickBirthdayContact').addEventListener('click',async()=>{
  catch(err){if(err.name!=='AbortError')alert('Non è stato possibile leggere il contatto. Inserisci il numero manualmente.');}
 });
 let editingEventId=null;
-function openForm(){editingEventId=null;$('formTitle').textContent='Aggiungi un impegno';$('eventName').value='';$('eventDate').value=selected;$('eventTime').value='09:00';$('eventDuration').value='60';$('eventAllDay').checked=false;$('eventTime').disabled=false;$('eventDuration').disabled=false;$('eventNotes').value='';document.querySelectorAll('[data-reminder-offset]').forEach(x=>x.checked=false);$('eventName').focus();}
+function openForm(){editingEventId=null;$('formTitle').textContent='Aggiungi un impegno';$('eventName').value='';$('eventDate').value=selected;$('eventTime').value='09:00';$('eventDuration').value='60';$('eventAllDay').checked=false;$('eventTime').disabled=false;$('eventDuration').disabled=false;$('eventNotes').value='';document.querySelectorAll('[data-reminder-offset]').forEach(x=>x.checked=Number(x.dataset.reminderOffset)===30);$('eventName').focus();}
 function editEvent(id){const ev=events.find(x=>x.id===id);if(!ev)return;editingEventId=id;$('formTitle').textContent='Modifica impegno';$('eventName').value=ev.title;$('eventDate').value=ev.date;$('eventTime').value=ev.time||'09:00';$('eventDuration').value=String(eventDuration(ev));$('eventAllDay').checked=!!ev.allDay;$('eventTime').disabled=!!ev.allDay;$('eventDuration').disabled=!!ev.allDay;$('eventCalendar').value=ev.calendarId;$('eventNotes').value=ev.notes||'';document.querySelectorAll('[data-reminder-offset]').forEach(x=>x.checked=(ev.reminderOffsets||[]).includes(Number(x.dataset.reminderOffset)));document.getElementById('eventForm').scrollIntoView({behavior:'smooth',block:'center'});}
 $('newEvent').onclick=openForm;$('prev').onclick=()=>{view.setMonth(view.getMonth()-1);render()};$('next').onclick=()=>{view.setMonth(view.getMonth()+1);render()};
 $('eventAllDay').addEventListener('change',()=>{const checked=$('eventAllDay').checked;$('eventTime').disabled=checked;$('eventDuration').disabled=checked;if(checked)$('eventTime').value='';else if(!$('eventTime').value)$('eventTime').value='09:00';});
@@ -1194,7 +1195,7 @@ function geniaParse(){
  if(!title)title='Nuovo impegno';
  const cal=calendars.find(c=>low.includes(c.name.toLocaleLowerCase('it-IT')))||calendars[0];
  if(!cal){notice.textContent='Crea prima un calendario in cui inserire l’impegno.';return;}
- const created={id:String(Date.now()),title,date:iso(date),time,durationMinutes:60,calendarId:cal.id,notes:'Inserito con Genia (modalità locale)'};
+ const created={id:String(Date.now()),title,date:iso(date),time,durationMinutes:60,calendarId:cal.id,notes:'Inserito con Genia (modalità locale)',reminderOffsets:[30]};
  events.push(created);selected=iso(date);view=new Date(date.getFullYear(),date.getMonth(),1);save([created.id]);input.value='';
  notice.textContent='Aggiunto “'+title+'” per '+date.toLocaleDateString('it-IT')+' alle '+time+' nel calendario '+cal.name+'. Controlla i dettagli.';
  render();
