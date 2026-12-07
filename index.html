@@ -535,7 +535,7 @@ async function syncGoogleCalendar(showResult=false){
    $('googleCalendarNotice').textContent='Sincronizzazione Google in corso…';
    const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
    if(sessionError||!session?.access_token)throw new Error('Sessione Genia non valida. Accedi nuovamente.');
-   await cleanupGoogleDuplicatesAutomatically(session.access_token);
+   // La sincronizzazione non deve mai cancellare eventi Google in automatico.
    const response=await fetch(SUPABASE_URL+'/functions/v1/google-calendar-sync',{
     method:'POST',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},
@@ -679,17 +679,10 @@ async function syncLocalToCloud(eventIds=null){
    }
    c.cloudId=remote.id;
   }
-  let cloudRows=[];
-  if(targeted){
-   const cloudIds=events.filter(e=>targetIds.has(String(e.id))&&e.cloudId).map(e=>e.cloudId);
-   if(cloudIds.length){
-    const {data,error}=await supabaseClient.from('events').select('id,calendar_id,title,starts_at,ends_at,reminder_offsets').in('id',cloudIds);
-    if(error)throw error;
-    cloudRows=data||[];
-   }
-  }else{
-   cloudRows=await fetchAllCloudEvents('id,calendar_id,title,starts_at,ends_at,reminder_offsets');
-  }
+  // Anche gli invii mirati leggono tutti gli eventi cloud: se l'ID locale
+  // non è ancora collegato (o è andato perso), il confronto per impronta
+  // recupera l'evento esistente invece di inserirne una seconda copia.
+  const cloudRows=await fetchAllCloudEvents('id,calendar_id,title,starts_at,ends_at,reminder_offsets');
   const remoteById=new Map((cloudRows||[]).map(x=>[x.id,x]));
   const fingerprint=(calendarId,title,start,end)=>[calendarId,title||'',start||'',end||''].join('|');
   const remoteByFingerprint=new Map();
