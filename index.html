@@ -523,43 +523,91 @@ async function pullCloudEvents(){
  localStorage.setItem('genia_events',JSON.stringify(events));
  render();
 }
-let googleSyncBusy=false,googleSyncPending=false;
+let googleSyncBusy=false;
+const googleSyncLockOwner=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random());
 async function syncGoogleCalendar(showResult=false){
- if(!currentUser||!supabaseClient)return;
- if(googleSyncBusy){googleSyncPending=true;return;}
+ if(!currentUser||!supabaseClient||googleSyncBusy)return;
  googleSyncBusy=true;
  const btn=$('googleSyncBtn');
  if(btn){btn.disabled=true;btn.textContent='Sincronizzazione…';}
- try{
-  $('googleCalendarNotice').textContent='Sincronizzazione Google in corso…';
-  const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
-  if(sessionError||!session?.access_token)throw new Error('Sessione Genia non valida. Accedi nuovamente.');
-  const response=await fetch(SUPABASE_URL+'/functions/v1/google-calendar-sync',{
-   method:'POST',
-   headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},
-   body:JSON.stringify({})
-  });
-  const result=await response.json().catch(()=>({}));
-  if(response.status===409){
-   const busy=String(result.error||'').toLocaleLowerCase('it-IT').includes('già in corso');
-   $('googleCalendarNotice').textContent=busy?'Sincronizzazione Google già in corso. Attendi qualche minuto.':'Google non è collegato. Premi “Collega Google Calendar”.';
-   return;
+ const runSync=async()=>{
+  try{
+   $('googleCalendarNotice').textContent='Sincronizzazione Google in corso…';
+   const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
+   if(sessionError||!session?.access_token)throw new Error('Sessione Genia non valida. Accedi nuovamente.');
+   const response=await fetch(SUPABASE_URL+'/functions/v1/google-calendar-sync',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},
+    body:JSON.stringify({})
+   });
+   const result=await response.json().catch(()=>({}));
+   if(response.status===409){
+    const busy=String(result.error||'').toLocaleLowerCase('it-IT').includes('già in corso');
+    $('googleCalendarNotice').textContent=busy?'Sincronizzazione Google già in corso. Attendi qualche minuto.':'Google non è collegato. Premi “Collega Google Calendar”.';
+    if(showResult&&busy)alert('La sincronizzazione è già in corso. Non avvio un secondo invio.');
+    return;
+   }
+   if(!response.ok||!result.ok)throw new Error(result.error||'Sincronizzazione Google non riuscita.');
+   await pullCloudEvents();
+   const stamp=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+   $('googleCalendarNotice').textContent='Sincronizzato alle '+stamp+'. Importati: '+result.imported+' · Inviati a Google: '+result.uploaded+' · Aggiornati: '+(Number(result.updated_from_google||0)+Number(result.updated_in_google||0))+'.';
+   $('accountStatus').textContent=currentUser.email+' · Google sincronizzato';
+   if(showResult)alert('Sincronizzazione completata. Nuovi da Google: '+result.imported+'. Inviati a Google: '+result.uploaded+'. Modifiche aggiornate: '+(Number(result.updated_from_google||0)+Number(result.updated_in_google||0))+'.');
+  }catch(err){
+   $('googleCalendarNotice').textContent='Errore sincronizzazione: '+(err.message||'riprova più tardi');
+   console.error('Genia Google sync:',err);
+   if(showResult)alert(err.message||'Errore durante la sincronizzazione Google.');
   }
-  if(!response.ok||!result.ok)throw new Error(result.error||'Sincronizzazione Google non riuscita.');
-  await pullCloudEvents();
-  const total=Number(result.imported||0)+Number(result.updated_from_google||0)+Number(result.uploaded||0)+Number(result.updated_in_google||0);
-  const stamp=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
-  $('googleCalendarNotice').textContent='Sincronizzato alle '+stamp+'. Importati: '+result.imported+' · Inviati a Google: '+result.uploaded+' · Aggiornati: '+(Number(result.updated_from_google||0)+Number(result.updated_in_google||0))+'.';
-  $('accountStatus').textContent=currentUser.email+' · Google sincronizzato';
-  if(showResult)alert('Sincronizzazione completata. Nuovi da Google: '+result.imported+'. Inviati a Google: '+result.uploaded+'. Modifiche aggiornate: '+(Number(result.updated_from_google||0)+Number(result.updated_in_google||0))+'.');
+ };
+ const lockName='genia-google-sync-'+currentUser.id;
+ try{
+  if(navigator.locks&&navigator.locks.request){
+   await navigator.locks.request(lockName,{mode:'exclusive',ifAvailable:true},async lock=>{
+    if(!lock){
+     $('googleCalendarNotice').textContent='Sincronizzazione già avviata da un’altra finestra di Genia.';
+     if(showResult)alert('Genia sta già sincronizzando da un’altra finestra o dall’app installata. Attendi il completamento.');
+     return;
+    }
+    await runSync();
+   });
+  }else{
+   const storageKey='genia-google-sync-lock-'+currentUser.id;
+   const now=Date.now();
+   let existing=null;
+   try{existing=JSON.parse(localStorage.getItem(storageKey)||'null')}catch(_){}
+   if(existing&&existing.expires>now&&existing.owner!==googleSyncLockOwner){
+    $('googleCalendarNotice').textContent='Sincronizzazione già avviata da un’altra finestra di Genia.';
+    if(showResult)alert('Genia sta già sincronizzando da un’altra finestra o dall’app installata. Attendi il completamento.');
+    return;
+   }
+   const writeLease=()=>localStorage.setItem(storageKey,JSON.stringify({owner:googleSyncLockOwner,expires:Date.now()+9*60*1000}));
+   writeLease();
+   const confirmed=JSON.parse(localStorage.getItem(storageKey)||'null');
+   if(confirmed?.owner!==googleSyncLockOwner){
+    $('googleCalendarNotice').textContent='Sincronizzazione già avviata da un’altra finestra di Genia.';
+    return;
+   }
+   const heartbeat=setInterval(()=>{
+    try{
+     const lease=JSON.parse(localStorage.getItem(storageKey)||'null');
+     if(lease?.owner===googleSyncLockOwner)writeLease();
+    }catch(_){}
+   },60000);
+   try{await runSync();}
+   finally{
+    clearInterval(heartbeat);
+    try{
+     const lease=JSON.parse(localStorage.getItem(storageKey)||'null');
+     if(lease?.owner===googleSyncLockOwner)localStorage.removeItem(storageKey);
+    }catch(_){}
+   }
+  }
  }catch(err){
+  console.error('Genia lock sincronizzazione:',err);
   $('googleCalendarNotice').textContent='Errore sincronizzazione: '+(err.message||'riprova più tardi');
-  console.error('Genia Google sync:',err);
-  if(showResult)alert(err.message||'Errore durante la sincronizzazione Google.');
  }finally{
   googleSyncBusy=false;
   if(btn){btn.disabled=false;btn.textContent='Sincronizza ora';}
-  if(googleSyncPending&&currentUser){googleSyncPending=false;syncGoogleCalendar(false);}
  }
 }
 // Aggiorna anche gli eventi creati su Google mentre Genia è aperta.
