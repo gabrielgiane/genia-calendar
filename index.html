@@ -349,7 +349,7 @@ main#appMain{min-width:0}
     <label><input id="eventNotificationsEnabled" type="checkbox" checked> Promemoria degli appuntamenti</label>
     <label><input id="birthdayNotificationsEnabled" type="checkbox" checked> Avvisi compleanni alle 07:00</label>
     <label><input id="dailySummaryEnabled" type="checkbox"> Riepilogo mattutino</label>
-    <label for="dailySummaryTime">Orario riepilogo</label><input id="dailySummaryTime" type="time" value="07:30">
+    <label for="dailySummaryTime">Orario riepilogo</label><input id="dailySummaryTime" type="time" value="08:00">
     <div class="notice">Giorni del riepilogo</div>
     <div class="notification-days">
       <label><input type="checkbox" data-summary-day="1" checked> Lun</label><label><input type="checkbox" data-summary-day="2" checked> Mar</label>
@@ -453,7 +453,7 @@ try{if(window.supabase&&typeof window.supabase.createClient==='function')supabas
 catch(err){console.warn('Genia: accesso cloud non disponibile',err)}
 const supabaseAvailable=!!supabaseClient;
 let currentUser=null;
-let notificationPreferences={event_notifications_enabled:true,birthday_notifications_enabled:true,daily_summary_enabled:false,daily_summary_time:"07:30:00",daily_summary_days:[1,2,3,4,5]};
+let notificationPreferences={event_notifications_enabled:true,birthday_notifications_enabled:true,daily_summary_enabled:false,daily_summary_time:"08:00:00",daily_summary_days:[1,2,3,4,5,6,7]};
 function authMessage(message){$('authError').textContent=message||''}
 let cloudSyncBusy=false, cloudSyncPending=false, cloudSyncPendingEventIds=new Set(), cloudUserId=null;
 function localDateTime(date,time){
@@ -1016,7 +1016,7 @@ async function loadNotificationSettings(){
   $('eventNotificationsEnabled').checked=notificationPreferences.event_notifications_enabled!==false;
   $('birthdayNotificationsEnabled').checked=notificationPreferences.birthday_notifications_enabled!==false;
   $('dailySummaryEnabled').checked=!!notificationPreferences.daily_summary_enabled;
-  $('dailySummaryTime').value=String(notificationPreferences.daily_summary_time||'07:30:00').slice(0,5);
+  $('dailySummaryTime').value=String(notificationPreferences.daily_summary_time||'08:00:00').slice(0,5);
   const days=(notificationPreferences.daily_summary_days||[1,2,3,4,5]).map(Number);
   document.querySelectorAll('[data-summary-day]').forEach(x=>x.checked=days.includes(Number(x.dataset.summaryDay)));
   const {data:calSettings,error:calSettingsError}=await supabaseClient.from('calendar_notification_settings').select('calendar_key,enabled').eq('user_id',currentUser.id);
@@ -1029,7 +1029,7 @@ async function loadNotificationSettings(){
 async function saveNotificationPreferences(){
  if(!currentUser||!supabaseClient)return;
  const days=Array.from(document.querySelectorAll('[data-summary-day]:checked')).map(x=>Number(x.dataset.summaryDay));
- notificationPreferences={...notificationPreferences,event_notifications_enabled:$('eventNotificationsEnabled').checked,birthday_notifications_enabled:$('birthdayNotificationsEnabled').checked,daily_summary_enabled:$('dailySummaryEnabled').checked,daily_summary_time:$('dailySummaryTime').value||'07:30',daily_summary_days:days};
+ notificationPreferences={...notificationPreferences,event_notifications_enabled:$('eventNotificationsEnabled').checked,birthday_notifications_enabled:$('birthdayNotificationsEnabled').checked,daily_summary_enabled:$('dailySummaryEnabled').checked,daily_summary_time:$('dailySummaryTime').value||'08:00',daily_summary_days:days};
  const {error}=await supabaseClient.from('user_notification_preferences').upsert({user_id:currentUser.id,event_notifications_enabled:notificationPreferences.event_notifications_enabled,birthday_notifications_enabled:notificationPreferences.birthday_notifications_enabled,daily_summary_enabled:notificationPreferences.daily_summary_enabled,daily_summary_time:notificationPreferences.daily_summary_time,daily_summary_days:notificationPreferences.daily_summary_days},{onConflict:'user_id'});
  if(error){console.error('Genia: salvataggio preferenze',error);$('notificationStatus').textContent='Non è stato possibile salvare le preferenze.';}
 }
