@@ -1285,7 +1285,7 @@ render();$('eventDate').value=selected;
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=3", { updateViaCache: "none" }).catch(error => {
+    navigator.serviceWorker.register("./sw.js?v=4", { updateViaCache: "none" }).catch(error => {
       console.warn("Genia: registrazione notifiche non riuscita", error);
     });
   });
