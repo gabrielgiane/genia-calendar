@@ -53,9 +53,15 @@ self.addEventListener("notificationclick", event => {
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       for (const client of windows) {
         if (client.url.startsWith(scopeUrl.origin + scopeUrl.pathname)) {
-          if ("navigate" in client) await client.navigate(target);
-          await client.focus();
-          return;
+          try {
+            await client.focus();
+            if ("navigate" in client) {
+              const navigated = await client.navigate(target);
+              if (navigated) return;
+            }
+          } catch (error) {
+            console.warn("Genia: apertura notifica nella finestra esistente non riuscita", error);
+          }
         }
       }
     }
