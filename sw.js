@@ -1,4 +1,4 @@
-const CACHE_NAME = "genia-calendar-v4";
+const CACHE_NAME = "genia-calendar-v5";
 
 self.addEventListener("install", event => {
   event.waitUntil(self.skipWaiting());
@@ -22,8 +22,8 @@ self.addEventListener("push", event => {
   const title = payload.title || "Genia Calendar";
   const options = {
     body: payload.body || "Hai un nuovo promemoria.",
-    icon: "./icon.svg?v=4",
-    badge: "./icon.svg?v=4",
+    icon: "./file_000000007e2c8210896ac2b03d372209.png",
+    badge: "./file_000000007e2c8210896ac2b03d372209.png",
     tag: payload.tag || "genia-notification",
     renotify: false,
     data: { url: payload.url || "./" }
