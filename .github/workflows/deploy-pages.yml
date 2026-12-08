@@ -1,11 +1,13 @@
 name: Deploy Genia Calendar to GitHub Pages
-# Trigger a fresh publication of the birthday management fix.
+# Deploy the complete static app, including its service worker and manifest.
 
 on:
   push:
     branches: [main]
     paths:
       - 'index.html'
+      - 'sw.js'
+      - 'manifest.webmanifest'
       - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
@@ -42,5 +44,3 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
-
-# Publish the birthday edit-form fix from commit 2b9c0df.
