@@ -7,10 +7,10 @@
   "display": "standalone",
   "background_color": "#0b1120",
   "theme_color": "#17243b",
-  "description": "Il tuo calendario personale con Genia.",
+  "description": "Genia Calendar: organizza, pianifica, vivi meglio.",
   "icons": [
     {
-      "src": "./icon.svg",
+      "src": "./icon.svg?v=3",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
