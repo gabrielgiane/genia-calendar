@@ -17,4 +17,6 @@
 <path d="M112 338c-13-40-2-91 30-123 27-27 64-39 101-32" fill="none" stroke="url(#silver)" stroke-width="30" stroke-linecap="round"/>
 <path d="M245 183c-39-8-78 9-98 42" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="7" stroke-linecap="round"/>
 <path d="M112 338c18 29 45 47 81 52" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="7" stroke-linecap="round"/>
+<path d="M239 270h72v38" fill="none" stroke="url(#silver)" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M242 270h55" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="7" stroke-linecap="round"/>
 </svg>
