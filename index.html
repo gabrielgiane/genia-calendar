@@ -310,7 +310,24 @@ main#appMain{min-width:0}
 .genia-dialog-backdrop{position:fixed;inset:0;z-index:3000;background:#050b16cc;display:flex;align-items:center;justify-content:center;padding:18px}
 .genia-dialog{width:min(440px,100%);background:#17243c;color:#f4f7fb;border:1px solid #425574;border-radius:18px;padding:20px;box-shadow:0 24px 70px #0009}
 .genia-dialog h3{margin:0 0 8px;font-size:19px}.genia-dialog p{margin:0 0 12px;color:#c5d1e6;white-space:pre-line}.genia-dialog label{display:block;margin:10px 0 5px;color:#dce8ff}.genia-dialog input{width:100%;min-height:46px}.genia-dialog-actions{display:flex;gap:9px;margin-top:17px}.genia-dialog-actions button{flex:1;min-height:46px}.genia-dialog .danger{background:#a8323c}
-\n.logo{display:block;object-fit:cover;padding:0;background:transparent;box-shadow:none}\n.genia-save-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:5000;width:min(420px,calc(100% - 28px));background:#173b32;color:#f2fff8;border:1px solid #3d8a70;border-radius:15px;padding:14px 16px;box-shadow:0 12px 35px #0007;animation:geniaToastIn .2s ease-out}.genia-save-toast strong{display:block;font-size:15px;margin-bottom:5px}.genia-save-toast span{display:block;font-size:13px;line-height:1.45;color:#d4eee3}.genia-save-toast .toast-close{position:absolute;right:9px;top:7px;background:transparent;color:inherit;border:0;padding:4px 8px;min-height:0}@keyframes geniaToastIn{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}</style>
+\n.logo{display:block;object-fit:cover;padding:0;background:transparent;box-shadow:none}\n.genia-save-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:5000;width:min(420px,calc(100% - 28px));background:#173b32;color:#f2fff8;border:1px solid #3d8a70;border-radius:15px;padding:14px 16px;box-shadow:0 12px 35px #0007;animation:geniaToastIn .2s ease-out}.genia-save-toast strong{display:block;font-size:15px;margin-bottom:5px}.genia-save-toast span{display:block;font-size:13px;line-height:1.45;color:#d4eee3}.genia-save-toast .toast-close{position:absolute;right:9px;top:7px;background:transparent;color:inherit;border:0;padding:4px 8px;min-height:0}@keyframes geniaToastIn{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+/* Genia AI chat */
+.genia-ai{margin:0 0 16px;padding:14px;border:1px solid #36527b;border-radius:16px;background:linear-gradient(145deg,#172b4b,#111c30)}
+.genia-ai-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.genia-ai-head .spark{flex:none}
+.genia-ai-title{font-weight:750}.genia-ai-sub{font-size:11px;color:#91a1bb}
+.genia-ai-log{height:230px;overflow:auto;display:flex;flex-direction:column;gap:9px;padding:10px;background:#0c1628;border:1px solid #2b3b59;border-radius:12px}
+.genia-ai-msg{max-width:88%;padding:10px 12px;border-radius:13px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.45}
+.genia-ai-msg.user{align-self:flex-end;background:#244575;color:#f4f7fb;border-bottom-right-radius:4px}
+.genia-ai-msg.model{align-self:flex-start;background:#1a2944;color:#edf3ff;border:1px solid #354b6d;border-bottom-left-radius:4px}
+.genia-ai-compose{display:flex;gap:7px;align-items:center;margin-top:9px}
+.genia-ai-compose input{flex:1;min-width:0}
+.genia-ai-compose button{flex:0 0 44px;padding:8px;min-width:44px}
+.genia-ai-status{font-size:11px;color:#91a1bb;margin-top:7px;min-height:16px}
+.genia-ai button.recording{background:#a8323c;animation:geniaPulse 1s infinite alternate}
+@keyframes geniaPulse{to{filter:brightness(1.35)}}
+@media(max-width:760px){.genia-ai{padding:11px}.genia-ai-log{height:210px}.genia-ai-compose{gap:6px}.genia-ai-compose button{flex-basis:42px;min-width:42px}}
+</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -396,6 +413,22 @@ main#appMain{min-width:0}
     <div class="command"><input id="geniaCommand" placeholder="Es. Riunione domani alle 10:30"><button id="geniaSend">＋</button></div>
     <div class="notice" id="geniaNotice">Assistente locale: interpreta frasi semplici. Non è ancora collegato a un servizio AI online.</div>
   </div>
+  <section class="genia-ai" id="geniaAI">
+    <div class="genia-ai-head">
+      <div class="spark">✦</div>
+      <div style="flex:1;min-width:0"><div class="genia-ai-title">Genia AI</div><div class="genia-ai-sub">Assistente personale · chat e messaggi vocali</div></div>
+      <span class="genia-ai-sub">AI</span>
+    </div>
+    <div class="genia-ai-log" id="geniaAIChat" aria-live="polite">
+      <div class="genia-ai-msg model">Ciao! Sono Genia. Puoi scrivermi oppure premere il microfono per dettare un messaggio.</div>
+    </div>
+    <div class="genia-ai-compose">
+      <input id="geniaAIInput" type="text" maxlength="4000" placeholder="Scrivi o detta un messaggio…" autocomplete="off">
+      <button id="geniaAIMic" class="secondary" type="button" aria-label="Detta un messaggio" title="Detta un messaggio">🎙</button>
+      <button id="geniaAISend" type="button" aria-label="Invia messaggio" title="Invia">➤</button>
+    </div>
+    <div class="genia-ai-status" id="geniaAIStatus">I messaggi restano salvati su questo dispositivo. Accedi a Genia per usare l'assistente.</div>
+  </section>
   <div class="toprow">
     <div class="monthnav"><button class="secondary" id="prev">‹</button><h2 id="monthTitle"></h2><button class="secondary" id="next">›</button></div>
     <button id="newEvent">＋ Nuovo impegno</button>
@@ -1238,6 +1271,88 @@ async function deleteCalendar(id){
  events=events.filter(e=>e.calendarId!==id);calendars=calendars.filter(x=>x.id!==id);visible.delete(id);save();render();
 }
 $('addCalendar').onclick=async()=>{const values=await geniaDialog({title:'Nuovo calendario',fields:[{label:'Nome del calendario',value:''}],confirmText:'Crea'});if(!values||!values[0].trim())return;let id='cal-'+Date.now();calendars.push({id,name:values[0].trim(),color:colors[calendars.length%colors.length]});visible.add(id);save();render()};
+
+
+/* Genia AI: chat testuale con dettatura vocale del browser */
+let geniaAIHistory=[];
+let geniaAIHistoryOwner='';
+let geniaAIRecognition=null;
+function geniaAIStorageKey(){return 'genia_ai_chat_'+(currentUser?.id||'offline')}
+function loadGeniaAIHistory(){
+ const owner=currentUser?.id||'offline';
+ if(geniaAIHistoryOwner===owner)return;
+ geniaAIHistoryOwner=owner;
+ try{const saved=JSON.parse(localStorage.getItem(geniaAIStorageKey())||'[]');geniaAIHistory=Array.isArray(saved)?saved.filter(x=>x&&['user','model'].includes(x.role)&&typeof x.text==='string').slice(-24):[]}catch{geniaAIHistory=[]}
+ renderGeniaAIChat();
+}
+function saveGeniaAIHistory(){
+ try{localStorage.setItem(geniaAIStorageKey(),JSON.stringify(geniaAIHistory.slice(-24)))}catch(err){console.warn('Genia AI: cronologia non salvata',err)}
+}
+function renderGeniaAIChat(){
+ const log=$('geniaAIChat');if(!log)return;
+ log.replaceChildren();
+ if(!geniaAIHistory.length){
+  const welcome=document.createElement('div');welcome.className='genia-ai-msg model';welcome.textContent='Ciao! Sono Genia. Puoi scrivermi oppure premere il microfono per dettare un messaggio.';log.append(welcome);
+ }else{
+  geniaAIHistory.slice(-24).forEach(item=>{
+   const bubble=document.createElement('div');bubble.className='genia-ai-msg '+(item.role==='user'?'user':'model');bubble.textContent=item.text;log.append(bubble);
+  });
+ }
+ log.scrollTop=log.scrollHeight;
+}
+async function sendGeniaAIMessage(){
+ const input=$('geniaAIInput'),status=$('geniaAIStatus'),send=$('geniaAISend'),mic=$('geniaAIMic');
+ const message=input.value.trim();if(!message)return;
+ if(!currentUser||!supabaseClient){status.textContent='Per usare Genia AI accedi prima con il tuo account Genia.';return}
+ loadGeniaAIHistory();
+ geniaAIHistory.push({role:'user',text:message});saveGeniaAIHistory();renderGeniaAIChat();
+ input.value='';send.disabled=true;mic.disabled=true;status.textContent='Genia sta pensando…';
+ try{
+  const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
+  if(sessionError||!session?.access_token)throw new Error('Sessione scaduta. Esci e accedi nuovamente.');
+  const response=await fetch(SUPABASE_URL+'/functions/v1/genia-ai',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},
+   body:JSON.stringify({messages:geniaAIHistory.slice(-16)})
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.error||'Servizio AI momentaneamente non disponibile.');
+  if(typeof result.reply!=='string'||!result.reply.trim())throw new Error('Genia non ha restituito una risposta. Riprova.');
+  geniaAIHistory.push({role:'model',text:result.reply.trim()});geniaAIHistory=geniaAIHistory.slice(-24);saveGeniaAIHistory();renderGeniaAIChat();
+  status.textContent='Genia è pronta. Puoi continuare la conversazione.';
+ }catch(err){
+  console.error('Genia AI:',err);
+  geniaAIHistory.push({role:'model',text:'Non sono riuscita a rispondere: '+(err.message||'errore di connessione')});saveGeniaAIHistory();renderGeniaAIChat();
+  status.textContent='Controlla la connessione e la configurazione AI.';
+ }finally{send.disabled=false;mic.disabled=false;input.focus()}
+}
+$('geniaAISend').addEventListener('click',sendGeniaAIMessage);
+$('geniaAIInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();sendGeniaAIMessage()}});
+$('geniaAIMic').addEventListener('click',()=>{
+ const status=$('geniaAIStatus'),button=$('geniaAIMic');
+ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SpeechRecognition){status.textContent='La dettatura vocale non è supportata da questo browser. Prova con Chrome aggiornato.';return}
+ if(geniaAIRecognition){try{geniaAIRecognition.stop()}catch{}geniaAIRecognition=null;button.classList.remove('recording');button.textContent='🎙';return}
+ const recognition=new SpeechRecognition();geniaAIRecognition=recognition;
+ recognition.lang='it-IT';recognition.interimResults=true;recognition.continuous=false;
+ let finalText='';
+ button.classList.add('recording');button.textContent='■';status.textContent='Ti ascolto… parla adesso.';
+ recognition.onresult=event=>{
+  let interim='';
+  for(let i=event.resultIndex;i<event.results.length;i++){
+   const transcript=event.results[i][0].transcript;
+   if(event.results[i].isFinal)finalText+=transcript+' ';else interim+=transcript;
+  }
+  $('geniaAIInput').value=(finalText+interim).trim();
+ };
+ recognition.onerror=event=>{status.textContent=event.error==='not-allowed'?'Consenti a Chrome l’accesso al microfono.':'Non sono riuscita a riconoscere la voce. Riprova.'};
+ recognition.onend=()=>{
+  button.classList.remove('recording');button.textContent='🎙';geniaAIRecognition=null;
+  if(finalText.trim()){status.textContent='Messaggio dettato. Premi invia per parlare con Genia.';$('geniaAIInput').focus()}
+  else if(status.textContent==='Ti ascolto… parla adesso.')status.textContent='Non ho rilevato parole. Riprova.';
+ };
+ try{recognition.start()}catch(err){button.classList.remove('recording');button.textContent='🎙';geniaAIRecognition=null;status.textContent='Impossibile avviare il microfono.'}
+});
 
 function geniaParse(){
  const input=$('geniaCommand'),notice=$('geniaNotice');
