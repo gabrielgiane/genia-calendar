@@ -104,6 +104,13 @@ main#appMain{display:block !important}
 .birthday-form .form-actions button{flex:1}
 .birthday-whatsapp{display:inline-block;margin-top:5px;color:#8db4ff;font-size:12px}
 footer{text-align:center;color:#8a94a6;font-size:11px;padding:5px 15px 24px}
+.notification-event-backdrop{position:fixed;inset:0;z-index:3000;background:#030916bb;display:grid;place-items:center;padding:18px}
+.notification-event-card{width:min(420px,100%);background:var(--white);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 24px 70px #0008}
+.notification-event-card h2{font-size:19px;margin:0 0 8px}
+.notification-event-card .event-meta{color:var(--muted);font-size:14px;margin:6px 0}
+.notification-event-card .event-notes{margin-top:12px;padding:11px;border-radius:10px;background:var(--pale);white-space:pre-wrap}
+.notification-event-card .form-actions{margin-top:16px}
+
 .notification-tools h3{margin:0 0 8px;font-size:16px}
 .notification-tools>label,.reminder-options>label{display:flex;align-items:center;gap:8px;margin:9px 0}
 .notification-tools input[type=checkbox],.reminder-options input[type=checkbox]{width:auto;flex:none}
@@ -765,6 +772,7 @@ async function bootstrapCloud(user){
  if(error){$('accountStatus').textContent=user.email+' · errore profilo';console.error('Genia profile:',error);return;}
  cloudUserId=user.id;
  await syncLocalToCloud();
+ openNotificationEventFromUrl();
  await loadCloudBirthdays();
   await loadNotificationSettings();
 }
@@ -777,7 +785,7 @@ function showApp(user){
  $('appMain').hidden=false;
  $('accountStatus').textContent=user?user.email:'Modalità offline';
  $('logoutBtn').hidden=!user;
- try{render();$('eventDate').value=selected}catch(err){console.error('Genia: apertura calendario',err)}
+ try{render();$('eventDate').value=selected;if(!currentUser)openNotificationEventFromUrl()}catch(err){console.error('Genia: apertura calendario',err)}
 }
 async function handleAuth(mode){
  authMessage('');
@@ -954,6 +962,23 @@ function render(){
  try{renderEventList()}catch(err){console.error('Genia: errore nella lista impegni',err)}
 }
 function eventDuration(e){const n=Number(e.durationMinutes);return Number.isFinite(n)&&n>0?Math.min(1440,n):60}
+function openNotificationEventFromUrl(){
+ const eventId=new URLSearchParams(window.location.search).get('openEvent');
+ if(!eventId)return false;
+ const ev=events.find(x=>String(x.cloudId||x.id)===eventId||String(x.id)===eventId);
+ if(!ev)return false;
+ const old=document.getElementById('notificationEventBackdrop');if(old)old.remove();
+ const cal=calendars.find(x=>x.id===ev.calendarId);
+ const dateLabel=new Date(ev.date+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+ const timeLabel=ev.allDay?'Tutto il giorno':('Alle '+(ev.time||''));
+ const backdrop=document.createElement('div');backdrop.id='notificationEventBackdrop';backdrop.className='notification-event-backdrop';
+ backdrop.innerHTML='<section class="notification-event-card" role="dialog" aria-modal="true" aria-labelledby="notificationEventTitle"><div class="muted">Promemoria appuntamento</div><h2 id="notificationEventTitle">'+esc(ev.title)+'</h2><div class="event-meta">📅 '+esc(dateLabel)+'</div><div class="event-meta">🕒 '+esc(timeLabel)+'</div><div class="event-meta">Calendario: '+esc(cal?.name||'Genia Calendar')+'</div>'+(ev.notes?'<div class="event-notes">'+esc(ev.notes)+'</div>':'')+'<div class="form-actions"><button type="button" id="closeNotificationEvent">Chiudi</button></div></section>';
+ document.body.appendChild(backdrop);
+ const close=()=>{backdrop.remove();const url=new URL(window.location.href);url.searchParams.delete('openEvent');history.replaceState({},'',url.pathname+url.search+url.hash);};
+ backdrop.querySelector('#closeNotificationEvent').addEventListener('click',close);
+ backdrop.addEventListener('click',e=>{if(e.target===backdrop)close()});
+ return true;
+}
 function renderDailyLoad(){
  const list=events.filter(e=>e.date===selected);
  const total=list.reduce((sum,e)=>sum+eventDuration(e),0);
