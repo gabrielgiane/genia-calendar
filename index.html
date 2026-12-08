@@ -1275,6 +1275,7 @@ $('addCalendar').onclick=async()=>{const values=await geniaDialog({title:'Nuovo 
 
 /* Genia AI: chat testuale con dettatura vocale del browser */
 let geniaAIHistory=[];
+let geniaAIPendingAction=null;
 let geniaAIHistoryOwner='';
 let geniaAIRecognition=null;
 function geniaAIStorageKey(){return 'genia_ai_chat_'+(currentUser?.id||'offline')}
@@ -1310,19 +1311,25 @@ async function sendGeniaAIMessage(){
  try{
   const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
   if(sessionError||!session?.access_token)throw new Error('Sessione scaduta. Esci e accedi nuovamente.');
+  const confirmText=/^(s[iì]|confermo|conferma|procedi|vai|ok|va bene|sì, procedi)[.! ]*$/i.test(message);
+  const cancelText=/^(no|annulla|cancella|lascia stare)[.! ]*$/i.test(message);
+  const confirmToken=geniaAIPendingAction&&confirmText?geniaAIPendingAction:null;
+  if(cancelText)geniaAIPendingAction=null;
   const response=await fetch(SUPABASE_URL+'/functions/v1/genia-ai',{
    method:'POST',
    headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},
-   body:JSON.stringify({messages:geniaAIHistory.slice(-16)})
+   body:JSON.stringify({messages:geniaAIHistory.slice(-16),...(confirmToken?{confirm_action:confirmToken}:{})})
   });
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(result.error||'Servizio AI momentaneamente non disponibile.');
   if(typeof result.reply!=='string'||!result.reply.trim())throw new Error('Genia non ha restituito una risposta. Riprova.');
+  if(result.action?.type==='pending_update'&&typeof result.action.token==='string')geniaAIPendingAction=result.action.token;
+  if(result.action?.type==='updated')geniaAIPendingAction=null;
   geniaAIHistory.push({role:'model',text:result.reply.trim()});geniaAIHistory=geniaAIHistory.slice(-24);saveGeniaAIHistory();renderGeniaAIChat();
-  if(result.action?.type==='created'){
-    status.textContent='Appuntamento salvato in Genia. Aggiorno il calendario e provo la sincronizzazione Google…';
-    try{await syncGoogleCalendar(false);await pullCloudEvents();status.textContent='Appuntamento salvato. Genia Calendar è aggiornato.'}
-    catch(syncErr){console.warn('Genia AI: aggiornamento calendario dopo la creazione',syncErr);status.textContent='Appuntamento salvato in Genia. La sincronizzazione può essere riprovata dal pulsante Google.'}
+  if(result.action?.type==='created'||result.action?.type==='updated'){
+    status.textContent=result.action.type==='updated'?'Appuntamento aggiornato. Sincronizzo Google…':'Appuntamento salvato in Genia. Aggiorno il calendario e provo la sincronizzazione Google…';
+    try{await syncGoogleCalendar(false);await pullCloudEvents();status.textContent=result.action.type==='updated'?'Appuntamento aggiornato. Genia Calendar è aggiornato.':'Appuntamento salvato. Genia Calendar è aggiornato.'}
+    catch(syncErr){console.warn('Genia AI: aggiornamento calendario dopo la creazione',syncErr);status.textContent='Modifica salvata in Genia. La sincronizzazione può essere riprovata dal pulsante Google.'}
    }else status.textContent='Genia è pronta. Puoi continuare la conversazione.';
  }catch(err){
   console.error('Genia AI:',err);
