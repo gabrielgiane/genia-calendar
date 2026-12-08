@@ -1,4 +1,4 @@
-const CACHE_NAME = "genia-calendar-v1";
+const CACHE_NAME = "genia-calendar-v2";
 
 self.addEventListener("install", event => {
   event.waitUntil(self.skipWaiting());
@@ -31,19 +31,26 @@ self.addEventListener("push", event => {
 
 self.addEventListener("notificationclick", event => {
   event.notification.close();
+  const scopeUrl = new URL(self.registration.scope);
+  let target = new URL("./", self.registration.scope).href;
   const rawUrl = event.notification.data && event.notification.data.url;
-  let target = new URL("./", self.location.origin).href;
+
   if (typeof rawUrl === "string") {
     try {
-      const parsed = new URL(rawUrl, self.location.origin);
-      if (parsed.origin === self.location.origin || parsed.hostname === "wa.me") target = parsed.href;
+      const parsed = new URL(rawUrl, self.registration.scope);
+      const isInsideApp = parsed.origin === scopeUrl.origin &&
+        parsed.pathname.startsWith(scopeUrl.pathname);
+      const isWhatsApp = parsed.protocol === "https:" &&
+        parsed.hostname === "wa.me";
+      if (isInsideApp || isWhatsApp) target = parsed.href;
     } catch {}
   }
+
   event.waitUntil((async () => {
-    if (target.startsWith(self.location.origin)) {
+    if (target.startsWith(scopeUrl.origin + scopeUrl.pathname)) {
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       for (const client of windows) {
-        if ("focus" in client) {
+        if (client.url.startsWith(scopeUrl.origin + scopeUrl.pathname)) {
           if ("navigate" in client) await client.navigate(target);
           await client.focus();
           return;
