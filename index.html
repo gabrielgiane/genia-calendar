@@ -391,6 +391,7 @@ main#appMain{min-width:0}
   <section class="notification-tools"><h3>Notifiche</h3>
     <p class="muted">Attiva le notifiche su questo dispositivo. Servono un account Genia e il permesso di Chrome.</p>
     <button class="secondary addcal" type="button" id="enableNotifications">Attiva notifiche su questo dispositivo</button>
+    <button class="secondary addcal" type="button" id="testNotificationButton" style="margin-top:7px" disabled>Invia notifica di prova</button>
     <div class="notice" id="notificationStatus">Notifiche non ancora configurate su questo dispositivo.</div>
     <label><input id="eventNotificationsEnabled" type="checkbox" checked> Promemoria degli appuntamenti</label>
     <label><input id="birthdayNotificationsEnabled" type="checkbox" checked> Avvisi compleanni alle 07:00</label>
@@ -1132,12 +1133,29 @@ function urlBase64ToUint8Array(value){
  return Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
 }
 async function refreshPushStatus(){
- const btn=$('enableNotifications');if(!btn)return;
- if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){btn.disabled=true;$('notificationStatus').textContent='Questo browser non supporta le notifiche push.';return;}
- if(!currentUser){btn.disabled=true;$('notificationStatus').textContent='Accedi a Genia per attivare le notifiche.';return;}
- const registration=await navigator.serviceWorker.ready,subscription=await registration.pushManager.getSubscription();
- btn.disabled=false;btn.textContent=subscription?'Disattiva notifiche su questo dispositivo':'Attiva notifiche su questo dispositivo';
- $('notificationStatus').textContent=subscription?'Questo dispositivo è registrato per ricevere le notifiche.':'Premi il pulsante per autorizzare le notifiche su questo dispositivo.';
+ const btn=$('enableNotifications'),testBtn=$('testNotificationButton');if(!btn)return;
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){btn.disabled=true;if(testBtn)testBtn.disabled=true;$('notificationStatus').textContent='Questo browser non supporta le notifiche push.';return;}
+ if(!currentUser){btn.disabled=true;if(testBtn)testBtn.disabled=true;$('notificationStatus').textContent='Accedi a Genia per attivare le notifiche.';return;}
+ try{
+  const registration=await navigator.serviceWorker.ready,subscription=await registration.pushManager.getSubscription();
+  let cloudRegistered=false;
+  if(subscription){
+   const {data,error}=await supabaseClient.from('push_subscriptions').select('id').eq('user_id',currentUser.id).eq('endpoint',subscription.endpoint).maybeSingle();
+   if(error)throw error;cloudRegistered=!!data;
+  }
+  btn.disabled=false;
+  btn.textContent=!subscription?'Attiva notifiche su questo dispositivo':cloudRegistered?'Verifica / ripristina notifiche':'Ripristina collegamento notifiche';
+  if(testBtn)testBtn.disabled=!(subscription&&cloudRegistered);
+  $('notificationStatus').textContent=cloudRegistered?'Questo dispositivo è registrato sul server per ricevere le notifiche.':subscription?'Il telefono ha una sottoscrizione locale, ma manca sul server. Premi “Ripristina collegamento notifiche”.':'Nessun dispositivo risulta registrato. Premi “Attiva notifiche” per collegarlo.';
+ }catch(err){
+  btn.disabled=false;if(testBtn)testBtn.disabled=true;
+  $('notificationStatus').textContent='Controllo notifiche non riuscito: '+(err.message||'riprova');
+ }
+}
+async function getGeniaNotificationSession(){
+ const {data:{session},error}=await supabaseClient.auth.getSession();
+ if(error||!session?.access_token)throw new Error('Sessione Genia non valida. Accedi nuovamente.');
+ return session;
 }
 async function enablePushNotifications(){
  if(!currentUser||!supabaseClient){alert('Per attivare le notifiche devi accedere con il tuo account Genia.');return;}
@@ -1146,25 +1164,38 @@ async function enablePushNotifications(){
  try{
   const registration=await navigator.serviceWorker.ready;
   let subscription=await registration.pushManager.getSubscription();
-  if(subscription){
-   const {error}=await supabaseClient.from('push_subscriptions').delete().eq('user_id',currentUser.id).eq('endpoint',subscription.endpoint);
-   if(error)throw error;
-   await subscription.unsubscribe();
-   $('notificationStatus').textContent='Notifiche disattivate su questo dispositivo.';
-   return;
+  if(Notification.permission!=='granted'){
+   const permission=await Notification.requestPermission();
+   if(permission!=='granted')throw new Error('Permesso notifiche non concesso. Controlla le impostazioni di Chrome.');
   }
-  const permission=await Notification.requestPermission();if(permission!=='granted')throw new Error('Permesso notifiche non concesso. Controlla le impostazioni di Chrome.');
-  const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();if(sessionError||!session?.access_token)throw new Error('Sessione Genia non valida. Accedi nuovamente.');
-  const response=await fetch(SUPABASE_URL+'/functions/v1/genia-notifications',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},body:JSON.stringify({action:'public-key'})});
-  const result=await response.json().catch(()=>({}));if(!response.ok||!result.publicKey)throw new Error(result.error||'Impossibile configurare le notifiche.');
-  subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(result.publicKey)});
+  if(!subscription){
+   const session=await getGeniaNotificationSession();
+   const response=await fetch(SUPABASE_URL+'/functions/v1/genia-notifications',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},body:JSON.stringify({action:'public-key'})});
+   const result=await response.json().catch(()=>({}));if(!response.ok||!result.publicKey)throw new Error(result.error||'Impossibile configurare le notifiche.');
+   subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(result.publicKey)});
+  }
   const json=subscription.toJSON();
-  const {error}=await supabaseClient.from('push_subscriptions').upsert({user_id:currentUser.id,endpoint:subscription.endpoint,p256dh:json.keys?.p256dh,auth:json.keys?.auth,updated_at:new Date().toISOString()},{onConflict:'endpoint'});
-  if(error)throw error;$('notificationStatus').textContent='Notifiche attivate su questo dispositivo.';
+  if(!json.keys?.p256dh||!json.keys?.auth)throw new Error('La sottoscrizione del telefono non è valida. Riprova ad attivare le notifiche.');
+  const {error}=await supabaseClient.from('push_subscriptions').upsert({user_id:currentUser.id,endpoint:subscription.endpoint,p256dh:json.keys.p256dh,auth:json.keys.auth,updated_at:new Date().toISOString()},{onConflict:'endpoint'});
+  if(error)throw error;
+  $('notificationStatus').textContent='Collegamento al server ripristinato. Ora puoi inviare una notifica di prova.';
  }catch(err){alert(err.message||'Errore durante l’attivazione delle notifiche.');}
  finally{await refreshPushStatus();btn.disabled=false;}
 }
+async function sendGeniaTestNotification(){
+ const btn=$('testNotificationButton');if(!currentUser||!supabaseClient)return;
+ btn.disabled=true;btn.textContent='Invio…';
+ try{
+  const session=await getGeniaNotificationSession();
+  const response=await fetch(SUPABASE_URL+'/functions/v1/genia-notifications',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},body:JSON.stringify({action:'test'})});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result.ok)throw new Error(result.error||'Il server non è riuscito a inviare la notifica. Verifica nuovamente il collegamento del dispositivo.');
+  $('notificationStatus').textContent='Notifica di prova inviata dal server. Controlla il telefono.';
+ }catch(err){alert(err.message||'Invio della notifica di prova non riuscito.');}
+ finally{await refreshPushStatus();btn.disabled=false;btn.textContent='Invia notifica di prova';}
+}
 $('enableNotifications').addEventListener('click',enablePushNotifications);
+$('testNotificationButton').addEventListener('click',sendGeniaTestNotification);
 ['eventNotificationsEnabled','birthdayNotificationsEnabled','dailySummaryEnabled','dailySummaryTime'].forEach(id=>$(id).addEventListener('change',saveNotificationPreferences));
 document.querySelectorAll('[data-summary-day]').forEach(x=>x.addEventListener('change',saveNotificationPreferences));
 
