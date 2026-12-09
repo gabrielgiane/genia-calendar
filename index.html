@@ -1463,7 +1463,7 @@ function isGeniaConversationFarewell(text){
  if(explicitFarewell.test(value))return true;
  // "Ciao" o "grazie" da soli sono ambigui: all'avvio salutano,
  // dopo uno scambio già avvenuto possono invece concludere la conversazione.
- const hasPreviousExchange=geniaAIHistory.some(item=>item&&['user','model'].includes(item.role));
+ const hasPreviousExchange=geniaAIHistory.filter(item=>item&&['user','model'].includes(item.role)).length>1;
  if(!hasPreviousExchange)return false;
  return /^(?:(?:no|ok|okay|va bene|d'accordo|perfetto|bene|grazie|molte grazie|ti ringrazio|a posto|niente|no niente|non serve|non mi serve|per oggi basta|per ora basta|abbiamo finito)\s+)*(?:ciao|ciao genia|arrivederci|a presto|alla prossima|ci sentiamo|ci vediamo|buona giornata|buona serata|buonanotte|basta così)(?:\s+(?:genia|e grazie|grazie|a presto))*$/.test(value)
   || /^(?:ok|okay|va bene|d'accordo|perfetto|bene|grazie|molte grazie|ti ringrazio|a posto|niente|no niente|non serve|non mi serve|per oggi basta|per ora basta|abbiamo finito|basta così)$/.test(value);
