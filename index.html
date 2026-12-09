@@ -1345,6 +1345,11 @@ function stopGeniaAIListening(){
 function stopGeniaAIVoice(){
  if('speechSynthesis' in window)window.speechSynthesis.cancel();
 }
+function normalizeGeniaVoiceText(text){
+ return String(text||'')
+  .replace(/\bciao\s+genio\b/gi,'Ciao Genia')
+  .replace(/\behi\s+genio\b/gi,'Ehi Genia');
+}
 function startGeniaAIListening(){
  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
  const status=$('geniaAIStatus'),button=$('geniaAIMic'),input=$('geniaAIInput');
@@ -1357,7 +1362,7 @@ function startGeniaAIListening(){
  let finalText='',hadSpeech=false,silenceTimer=null,sent=false;
  const sendRecognizedText=()=>{
   if(sent)return;
-  const recognizedText=String(finalText||input.value||'').trim();
+  const recognizedText=normalizeGeniaVoiceText(finalText||input.value||'').trim();
   if(!hadSpeech||!recognizedText){
    if(hadSpeech){silenceTimer=setTimeout(sendRecognizedText,500);return;}
    return;
@@ -1384,7 +1389,8 @@ function startGeniaAIListening(){
    if(transcript&&transcript.trim())hadSpeech=true;
    if(event.results[i].isFinal)finalText+=transcript+' ';else interim+=transcript;
   }
-  input.value=(finalText+interim).trim();
+  input.value=normalizeGeniaVoiceText(finalText+interim).trim();
+  finalText=normalizeGeniaVoiceText(finalText);
   if(hadSpeech)finishAfterSilence();
  };
  recognition.onerror=event=>{
@@ -1424,7 +1430,7 @@ function speakGeniaAIReply(text){
   return;
  }
  stopGeniaAIListening();stopGeniaAIVoice();
- const spoken=String(text||'').replace(/https?:\/\/\S+/g,'').replace(/[*_#`>]/g,'').replace(/\s+/g,' ').trim();
+ const spoken=String(text||'').replace(/https?:\/\/\S+/g,'').replace(/[*_#`>]/g,'').replace(/\s+/g,' ').replace(/Genia/gi,'Genìa').trim();
  if(!spoken){if(geniaAIVoiceConversation)startGeniaAIListening();return}
  const utterance=new SpeechSynthesisUtterance(spoken);
  utterance.lang='it-IT';utterance.rate=1.2;utterance.pitch=1;
