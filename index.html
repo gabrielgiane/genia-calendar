@@ -446,10 +446,13 @@ main#appMain{min-width:0}
       <div class="genia-ai-msg model">Ciao! Sono Genia. Puoi scrivermi oppure premere il microfono per dettare un messaggio.</div>
     </div>
     <div class="genia-ai-compose">
+      <input id="geniaAIFile" type="file" accept=".jpg,.jpeg,.png,.pdf,.txt,.csv,.xlsx,.docx,image/jpeg,image/png,application/pdf,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+      <button id="geniaAIAttach" class="secondary" type="button" aria-label="Allega un file" title="Allega un file">📎</button>
       <input id="geniaAIInput" type="text" maxlength="4000" placeholder="Scrivi o detta un messaggio…" autocomplete="off">
       <button id="geniaAIMic" class="secondary" type="button" aria-label="Avvia conversazione vocale con Genia" title="Avvia conversazione vocale">〰</button>
       <button id="geniaAISend" type="button" aria-label="Invia messaggio" title="Invia">➤</button>
     </div>
+    <div id="geniaAIAttachmentInfo" class="genia-ai-status" hidden></div>
     <div class="genia-ai-status" id="geniaAIStatus">I messaggi restano salvati su questo dispositivo. Accedi a Genia per usare l'assistente.</div>
     <div class="genia-ai-voice-controls">
       <button id="geniaAIVoiceToggle" class="secondary" type="button" aria-pressed="false">🔇 Voce disattivata</button>
@@ -1620,6 +1623,51 @@ async function copyGeniaAIMessage(text,button){
   const status=$('geniaAIStatus');if(status)status.textContent='Non sono riuscita a copiare il messaggio. Riprova.';
  }
 }
+let geniaAIPendingAttachment=null;
+async function loadGeniaAIScript(src){
+ return new Promise((resolve,reject)=>{
+  const existing=[...document.scripts].find(x=>x.src===src);
+  if(existing){if(existing.dataset.loaded==='true')return resolve();existing.addEventListener('load',resolve,{once:true});existing.addEventListener('error',reject,{once:true});return;}
+  const script=document.createElement('script');script.src=src;script.async=true;
+  script.onload=()=>{script.dataset.loaded='true';resolve()};script.onerror=reject;document.head.append(script);
+ });
+}
+async function readGeniaAIFile(file){
+ if(!file)throw new Error('Seleziona un file.');
+ if(file.size>6*1024*1024)throw new Error('Il file supera 6 MB. Riduci le dimensioni e riprova.');
+ const name=file.name||'documento',lower=name.toLocaleLowerCase('it-IT');
+ if(/\\.(jpe?g|png|pdf)$/i.test(lower)){
+  const mime=/\\.pdf$/i.test(lower)?'application/pdf':/\\.png$/i.test(lower)?'image/png':'image/jpeg';
+  const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(new Error('Non riesco a leggere il file.'));reader.readAsDataURL(file)});
+  return {name,attachments:[{mimeType:mime,data:String(dataUrl).split(',')[1]||''}],attachmentText:''};
+ }
+ if(/\\.txt$|\\.csv$/i.test(lower))return {name,attachments:[],attachmentText:await file.text()};
+ if(/\\.xlsx$/i.test(lower)){
+  await loadGeniaAIScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+  if(!window.XLSX)throw new Error('Non riesco ad aprire il file Excel.');
+  const book=window.XLSX.read(await file.arrayBuffer(),{type:'array'});
+  const text=book.SheetNames.map(sheet=>'FOGLIO: '+sheet+'\\n'+window.XLSX.utils.sheet_to_csv(book.Sheets[sheet])).join('\\n\\n');
+  return {name,attachments:[],attachmentText:text};
+ }
+ if(/\\.docx$/i.test(lower)){
+  await loadGeniaAIScript('https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js');
+  if(!window.mammoth)throw new Error('Non riesco ad aprire il documento Word.');
+  const result=await window.mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});
+  return {name,attachments:[],attachmentText:result.value||''};
+ }
+ throw new Error('Formato non supportato. Usa JPG, PNG, PDF, TXT, CSV, XLSX o DOCX.');
+}
+async function handleGeniaAIAttachment(file){
+ const status=$('geniaAIStatus'),info=$('geniaAIAttachmentInfo'),input=$('geniaAIInput');
+ try{
+  status.textContent='Sto preparando il file…';
+  const parsed=await readGeniaAIFile(file);
+  geniaAIPendingAttachment=parsed;
+  info.hidden=false;info.textContent='📎 '+parsed.name+' · pronto per l’analisi';
+  input.value='Analizza il file allegato. Estrai i compleanni oppure i turni di lavoro, prepara un riepilogo da controllare e NON inserire ancora nulla nel calendario: aspetta la mia conferma.';
+  await sendGeniaAIMessage();
+ }catch(err){status.textContent=err.message||'Non riesco a leggere questo file.'}
+}
 function renderGeniaAIChat(){
  const log=$('geniaAIChat');if(!log)return;
  log.replaceChildren();
@@ -1657,11 +1705,11 @@ async function sendGeniaAIMessage(){
   const confirmText=/^(s[iì]|confermo|conferma|procedi|vai|ok|va bene|sì, procedi)[.! ]*$/i.test(message);
   const cancelText=/^(no|annulla|cancella|lascia stare)[.! ]*$/i.test(message);
   const confirmToken=geniaAIPendingAction&&confirmText?geniaAIPendingAction:null;
-  if(cancelText)clearGeniaAIPendingAction();
+  if(cancelText){clearGeniaAIPendingAction();geniaAIPendingAttachment=null;const fileInfo=$('geniaAIAttachmentInfo');if(fileInfo){fileInfo.hidden=true;fileInfo.textContent=''}}
   const response=await fetch(SUPABASE_URL+'/functions/v1/genia-ai',{
    method:'POST',
    headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},
-   body:JSON.stringify({messages:geniaAIHistory.slice(-16),...(confirmToken?{confirm_action:confirmToken}:{})})
+   body:JSON.stringify({messages:geniaAIHistory.slice(-16),...(confirmToken?{confirm_action:confirmToken}:{}),...(geniaAIPendingAttachment?{attachments:geniaAIPendingAttachment.attachments,attachment_text:geniaAIPendingAttachment.attachmentText}: {})})
   });
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(result.error||'Servizio AI momentaneamente non disponibile.');
@@ -1672,6 +1720,7 @@ async function sendGeniaAIMessage(){
   geniaAIHistory.push({role:'model',text:result.reply.trim()});geniaAIHistory=geniaAIHistory.slice(-24);saveGeniaAIHistory();renderGeniaAIChat();
   speakGeniaAIReply(result.reply.trim());
   const actionType=result.action?.type||'';
+  if(confirmText&&['created','birthday_created'].includes(actionType)){geniaAIPendingAttachment=null;const fileInfo=$('geniaAIAttachmentInfo');if(fileInfo){fileInfo.hidden=true;fileInfo.textContent=''}}
   if(['birthday_created','birthday_updated','birthday_deleted'].includes(actionType)){
     status.textContent='Rubrica compleanni aggiornata. Aggiorno il calendario…';
     try{await loadCloudBirthdays();status.textContent='Rubrica compleanni aggiornata correttamente.'}
@@ -1688,6 +1737,8 @@ async function sendGeniaAIMessage(){
  }finally{send.disabled=false;mic.disabled=false;input.focus()}
 }
 updateGeniaAIVoiceButton();
+$('geniaAIAttach').addEventListener('click',()=>$('geniaAIFile').click());
+$('geniaAIFile').addEventListener('change',event=>{const file=event.target.files?.[0];event.target.value='';if(file)handleGeniaAIAttachment(file)});
 $('geniaAIHistoryToggle').addEventListener('click',openGeniaAIConversations);
 $('geniaAIHistoryClose').addEventListener('click',closeGeniaAIConversations);
 $('geniaAINewChat').addEventListener('click',startNewGeniaAIConversation);
