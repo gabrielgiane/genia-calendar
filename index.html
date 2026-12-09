@@ -1458,15 +1458,15 @@ function isGeniaConversationFarewell(text){
   .replace(/\s+/g,' ')
   .trim();
  if(!value)return false;
- // Congedi espliciti: valgono anche all'inizio di una sessione.
- const explicitFarewell=/^(?:(?:no|no grazie|no grazie mille|no niente|niente|non serve|non mi serve|lascia stare|ok|okay|va bene|perfetto|bene|a posto|grazie|molte grazie|ti ringrazio)\s+)*(?:ciao\s+(?:a presto|alla prossima|ci sentiamo|ci vediamo|buona giornata|buona serata|buonanotte)|ciao\s+e\s+grazie|arrivederci|a presto|alla prossima|ci sentiamo|ci vediamo|buona giornata|buona serata|buonanotte|basta così|per oggi basta|per ora basta|abbiamo finito|chiudi conversazione)(?:\s+(?:genia|e grazie|grazie|a presto))*$/;
+ // Congedi espliciti, riconosciuti anche se sono la prima frase pronunciata.
+ const explicitFarewell=/^(?:(?:no|no grazie|no grazie mille|no niente|niente|non serve|non mi serve|non ho altro|non ho altre domande|lascia stare|ok|okay|va bene|perfetto|bene|a posto|grazie|molte grazie|ti ringrazio)\s+)*(?:ciao\s+(?:a presto|alla prossima|ci sentiamo|ci vediamo|buona giornata|buona serata|buonanotte)|ciao\s+e\s+grazie|arrivederci|a presto|a dopo|alla prossima|ci sentiamo|ci vediamo|ci aggiorniamo|ti saluto|un saluto|buon proseguimento|buona continuazione|buon lavoro|buona giornata|buona serata|buonanotte|basta così|basta|stop|fine|per oggi basta|per ora basta|per adesso è tutto|è tutto|abbiamo finito|chiudi conversazione)(?:\s+(?:genia|e grazie|grazie|a presto))*$/;
  if(explicitFarewell.test(value))return true;
- // "Ciao" o "grazie" da soli sono ambigui: all'avvio salutano,
- // dopo uno scambio già avvenuto possono invece concludere la conversazione.
+ // "Ciao", "grazie", "niente" da soli sono ambigui: all'avvio salutano;
+ // dopo almeno uno scambio possono invece indicare che l'utente ha finito.
  const hasPreviousExchange=geniaAIHistory.filter(item=>item&&['user','model'].includes(item.role)).length>1;
  if(!hasPreviousExchange)return false;
- return /^(?:(?:no|ok|okay|va bene|d'accordo|perfetto|bene|grazie|molte grazie|ti ringrazio|a posto|niente|no niente|non serve|non mi serve|per oggi basta|per ora basta|abbiamo finito)\s+)*(?:ciao|ciao genia|arrivederci|a presto|alla prossima|ci sentiamo|ci vediamo|buona giornata|buona serata|buonanotte|basta così)(?:\s+(?:genia|e grazie|grazie|a presto))*$/.test(value)
-  || /^(?:ok|okay|va bene|d'accordo|perfetto|bene|grazie|molte grazie|ti ringrazio|a posto|niente|no niente|non serve|non mi serve|per oggi basta|per ora basta|abbiamo finito|basta così)$/.test(value);
+ return /^(?:(?:no|ok|okay|va bene|d'accordo|perfetto|bene|grazie|molte grazie|ti ringrazio|a posto|niente|no niente|non serve|non mi serve|per oggi basta|per ora basta|abbiamo finito)\s+)*(?:ciao|ciao genia|arrivederci|a presto|a dopo|alla prossima|ci sentiamo|ci vediamo|buona giornata|buona serata|buonanotte|basta così|basta|stop|fine)(?:\s+(?:genia|e grazie|grazie|a presto))*$/.test(value)
+  || /^(?:ok|okay|va bene|d'accordo|perfetto|bene|grazie|molte grazie|ti ringrazio|a posto|niente|no niente|no grazie|niente grazie|non serve|non mi serve|non ho altro|non ho altre domande|per oggi basta|per ora basta|per adesso è tutto|è tutto|abbiamo finito|basta così|basta|stop|fine)$/.test(value);
 }
 function speakGeniaAIReply(text){
  if(!geniaAIVoiceEnabled||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
