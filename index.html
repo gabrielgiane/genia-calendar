@@ -1327,7 +1327,7 @@ async function releaseGeniaAIWakeLock(){
  try{await lock.release()}catch(err){console.warn('Genia: rilascio wake lock non riuscito',err)}
 }
 document.addEventListener('visibilitychange',()=>{
- if(document.visibilityState==='visible'&&window.speechSynthesis?.speaking)acquireGeniaAIWakeLock();
+ if(document.visibilityState==='visible'&&geniaAIVoiceConversation)acquireGeniaAIWakeLock();
 });
 let geniaAIVoiceEnabled=localStorage.getItem('genia_ai_voice_enabled')==='true';
 function updateGeniaAIVoiceButton(){
@@ -1349,14 +1349,19 @@ function startGeniaAIListening(){
  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
  const status=$('geniaAIStatus'),button=$('geniaAIMic'),input=$('geniaAIInput');
  if(!geniaAIVoiceConversation||!geniaAIVoiceEnabled||geniaAIRecognition)return;
- if(!SpeechRecognition){status.textContent='Il riconoscimento vocale non è disponibile in questo browser. Usa Chrome.';geniaAIVoiceConversation=false;return}
+ if(!SpeechRecognition){status.textContent='Il riconoscimento vocale non è disponibile in questo browser. Usa Chrome.';geniaAIVoiceConversation=false;releaseGeniaAIWakeLock();return}
+ acquireGeniaAIWakeLock();
+ geniaAIRecognitionError='';
  const recognition=new SpeechRecognition();geniaAIRecognition=recognition;
  recognition.lang='it-IT';recognition.interimResults=true;recognition.continuous=true;recognition.maxAlternatives=1;
  let finalText='',hadSpeech=false,silenceTimer=null,sent=false;
  const sendRecognizedText=()=>{
   if(sent)return;
-  const recognizedText=String(input.value||finalText).trim();
-  if(!hadSpeech||!recognizedText)return;
+  const recognizedText=String(finalText||input.value||'').trim();
+  if(!hadSpeech||!recognizedText){
+   if(hadSpeech){silenceTimer=setTimeout(sendRecognizedText,500);return;}
+   return;
+  }
   sent=true;
   if(silenceTimer)clearTimeout(silenceTimer);
   input.value=recognizedText;
@@ -1368,7 +1373,7 @@ function startGeniaAIListening(){
  };
  const finishAfterSilence=()=>{
   if(silenceTimer)clearTimeout(silenceTimer);
-  silenceTimer=setTimeout(sendRecognizedText,1400);
+  silenceTimer=setTimeout(sendRecognizedText,1700);
  };
  button.classList.add('recording');button.textContent='■';
  status.textContent='Genia ti ascolta. Quando finisci di parlare, invierà il messaggio automaticamente.';
@@ -1427,8 +1432,8 @@ function speakGeniaAIReply(text){
  const italian=voices.find(v=>/^it(-|_)/i.test(v.lang));
  if(italian)utterance.voice=italian;
  utterance.onstart=()=>acquireGeniaAIWakeLock();
- utterance.onend=()=>{releaseGeniaAIWakeLock();if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening()};
- utterance.onerror=()=>{releaseGeniaAIWakeLock();if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening()};
+ utterance.onend=()=>{if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening()};
+ utterance.onerror=()=>{if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening()};
  window.speechSynthesis.speak(utterance);
 }
 async function copyGeniaAIMessage(text,button){
@@ -1508,12 +1513,12 @@ updateGeniaAIVoiceButton();
 $('geniaAIVoiceToggle').addEventListener('click',()=>{
  geniaAIVoiceEnabled=!geniaAIVoiceEnabled;
  try{localStorage.setItem('genia_ai_voice_enabled',String(geniaAIVoiceEnabled))}catch{}
- if(!geniaAIVoiceEnabled){geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice()}
+ if(!geniaAIVoiceEnabled){geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock()}
  updateGeniaAIVoiceButton();
  $('geniaAIStatus').textContent=geniaAIVoiceEnabled?'Voce attivata. Premi una volta il microfono per iniziare la conversazione vocale.':'Voce disattivata. Genia continuerà a rispondere per iscritto.';
 });
 $('geniaAIVoiceStop').addEventListener('click',()=>{
- geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();
+ geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();
  $('geniaAIStatus').textContent='Conversazione vocale fermata.';
 });
 $('geniaAISend').addEventListener('click',sendGeniaAIMessage);
@@ -1522,8 +1527,8 @@ $('geniaAIMic').addEventListener('click',()=>{
  const status=$('geniaAIStatus'),button=$('geniaAIMic');
  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(geniaAIRecognition){
-  geniaAIVoiceConversation=false;stopGeniaAIListening();
-  status.textContent='Ascolto fermato.';return;
+  geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();
+  status.textContent='Conversazione vocale fermata.';return;
  }
  if(!SpeechRecognition){status.textContent='Il riconoscimento vocale non è supportato. Prova con Chrome aggiornato.';return}
  if(!geniaAIVoiceEnabled){
@@ -1531,7 +1536,7 @@ $('geniaAIMic').addEventListener('click',()=>{
   try{localStorage.setItem('genia_ai_voice_enabled','true')}catch{}
   updateGeniaAIVoiceButton();
  }
- stopGeniaAIVoice();geniaAIVoiceConversation=true;startGeniaAIListening();return;
+ stopGeniaAIVoice();geniaAIVoiceConversation=true;acquireGeniaAIWakeLock();startGeniaAIListening();return;
  if(!SpeechRecognition){status.textContent='La dettatura vocale non è supportata da questo browser. Prova con Chrome aggiornato.';return}
  const recognition=new SpeechRecognition();geniaAIRecognition=recognition;
  recognition.lang='it-IT';recognition.interimResults=true;recognition.continuous=false;
