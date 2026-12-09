@@ -1,10 +1,14 @@
-name: Build Genia AI Widget APK
+name: Build and publish Genia Android
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - 'android-widget/**'
       - '.github/workflows/build-genia-widget.yml'
+      - 'index.html'
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,10 +21,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.11.1'
-      - name: Build debug APK
-        run: gradle -p android-widget :app:assembleDebug
+      - name: Build Android app with Genia widget
+        run: |
+          gradle -p android-widget :app:assembleDebug
+          cp android-widget/app/build/outputs/apk/debug/app-debug.apk genia-calendar-android.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: genia-ai-widget-debug
-          path: android-widget/app/build/outputs/apk/debug/app-debug.apk
+          name: genia-calendar-android
+          path: genia-calendar-android.apk
           if-no-files-found: error
+      - name: Publish APK download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: genia-android-latest
+          name: Genia Calendar Android
+          body: App Android Genia Calendar con widget Genia AI integrato.
+          files: genia-calendar-android.apk
+          make_latest: true
