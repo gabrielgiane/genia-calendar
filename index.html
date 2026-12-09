@@ -1636,20 +1636,20 @@ async function readGeniaAIFile(file){
  if(!file)throw new Error('Seleziona un file.');
  if(file.size>6*1024*1024)throw new Error('Il file supera 6 MB. Riduci le dimensioni e riprova.');
  const name=file.name||'documento',lower=name.toLocaleLowerCase('it-IT');
- if(/\\.(jpe?g|png|pdf)$/i.test(lower)){
-  const mime=/\\.pdf$/i.test(lower)?'application/pdf':/\\.png$/i.test(lower)?'image/png':'image/jpeg';
+ if(/\.(jpe?g|png|pdf)$/i.test(lower)){
+  const mime=/\.pdf$/i.test(lower)?'application/pdf':/\.png$/i.test(lower)?'image/png':'image/jpeg';
   const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(new Error('Non riesco a leggere il file.'));reader.readAsDataURL(file)});
   return {name,attachments:[{mimeType:mime,data:String(dataUrl).split(',')[1]||''}],attachmentText:''};
  }
- if(/\\.txt$|\\.csv$/i.test(lower))return {name,attachments:[],attachmentText:await file.text()};
- if(/\\.xlsx$/i.test(lower)){
+ if(/\.txt$|\.csv$/i.test(lower))return {name,attachments:[],attachmentText:await file.text()};
+ if(/\.xlsx$/i.test(lower)){
   await loadGeniaAIScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
   if(!window.XLSX)throw new Error('Non riesco ad aprire il file Excel.');
   const book=window.XLSX.read(await file.arrayBuffer(),{type:'array'});
-  const text=book.SheetNames.map(sheet=>'FOGLIO: '+sheet+'\\n'+window.XLSX.utils.sheet_to_csv(book.Sheets[sheet])).join('\\n\\n');
+  const text=book.SheetNames.map(sheet=>'FOGLIO: '+sheet+'\n'+window.XLSX.utils.sheet_to_csv(book.Sheets[sheet])).join('\n\n');
   return {name,attachments:[],attachmentText:text};
  }
- if(/\\.docx$/i.test(lower)){
+ if(/\.docx$/i.test(lower)){
   await loadGeniaAIScript('https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js');
   if(!window.mammoth)throw new Error('Non riesco ad aprire il documento Word.');
   const result=await window.mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});
