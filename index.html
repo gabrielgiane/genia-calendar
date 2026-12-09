@@ -1438,13 +1438,13 @@ function startGeniaAIListening(){
  }
 }
 function removeGeniaSpeechEmoji(text){
- return String(text||'').replace(/[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\uFE0F\\u200D]/gu,'').replace(/\\s{2,}/g,' ').trim();
+ return String(text||'').replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]/gu,'').replace(/\s{2,}/g,' ').trim();
 }
 function isGeniaConversationFarewell(text){
  const value=String(text||'').trim().toLocaleLowerCase('it-IT').replace(/[.!?…]+$/g,'').trim();
  if(!value)return false;
  return /^(?:(?:ok(?:ay)?|va bene|d'accordo)[, ]*)?(?:grazie[, ]*)?(?:ciao|arrivederci|a presto|buona giornata|buona serata|buonanotte|chiudi conversazione|basta così)?$/i.test(value)
-  && /\\b(?:ciao|arrivederci|a presto|buona giornata|buona serata|buonanotte|chiudi conversazione|basta così|grazie)\\b/i.test(value);
+  && /\b(?:ciao|arrivederci|a presto|buona giornata|buona serata|buonanotte|chiudi conversazione|basta così|grazie)\b/i.test(value);
 }
 function speakGeniaAIReply(text){
  if(!geniaAIVoiceEnabled||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
@@ -1452,7 +1452,7 @@ function speakGeniaAIReply(text){
   return;
  }
  stopGeniaAIListening();stopGeniaAIVoice();
- const spoken=removeGeniaSpeechEmoji(String(text||'').replace(/https?:\\/\\/\\S+/g,'').replace(/[*_#`>]/g,'').replace(/\\s+/g,' ').replace(/Genia/gi,'Genìa'));
+ const spoken=removeGeniaSpeechEmoji(String(text||'').replace(/https?:\/\/\S+/g,'').replace(/[*_#>]/g,'').replace(/\s+/g,' ').replace(/Genia/gi,'Genìa'));
  if(!spoken){if(geniaAIVoiceConversation)startGeniaAIListening();return}
  const utterance=new SpeechSynthesisUtterance(spoken);
  utterance.lang='it-IT';utterance.rate=1.2;utterance.pitch=1;
