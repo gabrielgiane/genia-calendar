@@ -10,7 +10,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         String mode = getIntent().getStringExtra("genia_mode");
         if (!"voice".equals(mode)) mode = "chat";
-        Uri uri = Uri.parse("https://gabriele-gianelli.github.io/genia-calendar/?geniaWidget=" + mode);
+        Uri uri = Uri.parse("https://gabrielgiane.github.io/genia-calendar/?geniaWidget=" + mode);
         CustomTabsIntent tabs = new CustomTabsIntent.Builder()
                 .setShowTitle(true)
                 .setUrlBarHidingEnabled(true)
