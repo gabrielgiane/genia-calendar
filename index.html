@@ -811,6 +811,7 @@ async function bootstrapCloud(user){
 }
 function showApp(user){
  currentUser=user||null;
+ loadGeniaAIHistory();
  birthdays=readLocal(currentUser?'genia_birthdays_'+currentUser.id:'genia_birthdays',[]);
  if(!Array.isArray(birthdays))birthdays=[];
  if(currentUser)bootstrapCloud(currentUser);
@@ -1279,11 +1280,28 @@ let geniaAIPendingAction=null;
 let geniaAIHistoryOwner='';
 let geniaAIRecognition=null;
 function geniaAIStorageKey(){return 'genia_ai_chat_'+(currentUser?.id||'offline')}
+function geniaAIPendingStorageKey(){return 'genia_ai_pending_'+(currentUser?.id||'offline')}
+function saveGeniaAIPendingAction(token){
+ geniaAIPendingAction=token;
+ try{localStorage.setItem(geniaAIPendingStorageKey(),JSON.stringify({token,expiresAt:Date.now()+5*60*1000}))}catch(err){console.warn('Genia AI: conferma non salvata',err)}
+}
+function clearGeniaAIPendingAction(){
+ geniaAIPendingAction=null;
+ try{localStorage.removeItem(geniaAIPendingStorageKey())}catch{}
+}
+function loadGeniaAIPendingAction(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(geniaAIPendingStorageKey())||'null');
+  if(saved&&typeof saved.token==='string'&&Number(saved.expiresAt)>Date.now())geniaAIPendingAction=saved.token;
+  else clearGeniaAIPendingAction();
+ }catch{clearGeniaAIPendingAction()}
+}
 function loadGeniaAIHistory(){
  const owner=currentUser?.id||'offline';
  if(geniaAIHistoryOwner===owner)return;
  geniaAIHistoryOwner=owner;
  try{const saved=JSON.parse(localStorage.getItem(geniaAIStorageKey())||'[]');geniaAIHistory=Array.isArray(saved)?saved.filter(x=>x&&['user','model'].includes(x.role)&&typeof x.text==='string').slice(-24):[]}catch{geniaAIHistory=[]}
+ loadGeniaAIPendingAction();
  renderGeniaAIChat();
 }
 function saveGeniaAIHistory(){
@@ -1314,7 +1332,7 @@ async function sendGeniaAIMessage(){
   const confirmText=/^(s[iì]|confermo|conferma|procedi|vai|ok|va bene|sì, procedi)[.! ]*$/i.test(message);
   const cancelText=/^(no|annulla|cancella|lascia stare)[.! ]*$/i.test(message);
   const confirmToken=geniaAIPendingAction&&confirmText?geniaAIPendingAction:null;
-  if(cancelText)geniaAIPendingAction=null;
+  if(cancelText)clearGeniaAIPendingAction();
   const response=await fetch(SUPABASE_URL+'/functions/v1/genia-ai',{
    method:'POST',
    headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},
@@ -1323,8 +1341,8 @@ async function sendGeniaAIMessage(){
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(result.error||'Servizio AI momentaneamente non disponibile.');
   if(typeof result.reply!=='string'||!result.reply.trim())throw new Error('Genia non ha restituito una risposta. Riprova.');
-  if(result.action?.type==='pending_update'&&typeof result.action.token==='string')geniaAIPendingAction=result.action.token;
-  if(['updated','deleted','birthday_updated','birthday_deleted','birthday_created'].includes(result.action?.type))geniaAIPendingAction=null;
+  if(result.action?.type==='pending_update'&&typeof result.action.token==='string')saveGeniaAIPendingAction(result.action.token);
+  if(['updated','deleted','birthday_updated','birthday_deleted','birthday_created'].includes(result.action?.type))clearGeniaAIPendingAction();
   geniaAIHistory.push({role:'model',text:result.reply.trim()});geniaAIHistory=geniaAIHistory.slice(-24);saveGeniaAIHistory();renderGeniaAIChat();
   const actionType=result.action?.type||'';
   if(['birthday_created','birthday_updated','birthday_deleted'].includes(actionType)){
