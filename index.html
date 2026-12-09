@@ -1333,20 +1333,28 @@ function stopGeniaAIVoice(){
 }
 function startGeniaAIListening(){
  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
- const status=$('geniaAIStatus'),button=$('geniaAIMic');
+ const status=$('geniaAIStatus'),button=$('geniaAIMic'),input=$('geniaAIInput');
  if(!geniaAIVoiceConversation||!geniaAIVoiceEnabled||geniaAIRecognition)return;
  if(!SpeechRecognition){status.textContent='Il riconoscimento vocale non è disponibile in questo browser. Usa Chrome.';geniaAIVoiceConversation=false;return}
  const recognition=new SpeechRecognition();geniaAIRecognition=recognition;
  recognition.lang='it-IT';recognition.interimResults=true;recognition.continuous=true;recognition.maxAlternatives=1;
- let finalText='',hadSpeech=false,silenceTimer=null;
+ let finalText='',hadSpeech=false,silenceTimer=null,sent=false;
+ const sendRecognizedText=()=>{
+  if(sent)return;
+  const recognizedText=String(input.value||finalText).trim();
+  if(!hadSpeech||!recognizedText)return;
+  sent=true;
+  if(silenceTimer)clearTimeout(silenceTimer);
+  input.value=recognizedText;
+  if(geniaAIRecognition===recognition)geniaAIRecognition=null;
+  button.classList.remove('recording');button.textContent='〰';
+  status.textContent='Invio del messaggio…';
+  try{recognition.stop()}catch{}
+  sendGeniaAIMessage();
+ };
  const finishAfterSilence=()=>{
   if(silenceTimer)clearTimeout(silenceTimer);
-  silenceTimer=setTimeout(()=>{
-   if(geniaAIVoiceConversation&&geniaAIRecognition===recognition){
-    status.textContent='Invio del messaggio…';
-    try{recognition.stop()}catch{}
-   }
-  },1600);
+  silenceTimer=setTimeout(sendRecognizedText,1400);
  };
  button.classList.add('recording');button.textContent='■';
  status.textContent='Genia ti ascolta. Quando finisci di parlare, invierà il messaggio automaticamente.';
@@ -1355,9 +1363,9 @@ function startGeniaAIListening(){
   for(let i=event.resultIndex;i<event.results.length;i++){
    const transcript=event.results[i][0].transcript;
    if(transcript&&transcript.trim())hadSpeech=true;
-   if(event.results[i].isFinal){finalText+=transcript+' ';}else interim+=transcript;
+   if(event.results[i].isFinal)finalText+=transcript+' ';else interim+=transcript;
   }
-  $('geniaAIInput').value=(finalText+interim).trim();
+  input.value=(finalText+interim).trim();
   if(hadSpeech)finishAfterSilence();
  };
  recognition.onerror=event=>{
@@ -1371,11 +1379,10 @@ function startGeniaAIListening(){
  recognition.onend=()=>{
   if(silenceTimer)clearTimeout(silenceTimer);
   if(geniaAIRecognition===recognition)geniaAIRecognition=null;
+  if(sent)return;
   button.classList.remove('recording');button.textContent='〰';
-  const recognizedText=String($('geniaAIInput').value||finalText).trim();
-  if(hadSpeech&&recognizedText){
-   $('geniaAIInput').value=recognizedText;
-   if(geniaAIVoiceConversation){sendGeniaAIMessage();return}
+  if(hadSpeech&&String(input.value||finalText).trim()){
+   sendRecognizedText();return;
   }
   if(geniaAIVoiceConversation&&geniaAIVoiceEnabled){
    if(geniaAIRecognitionError==='not-allowed'||geniaAIRecognitionError==='service-not-allowed')return;
@@ -1387,7 +1394,7 @@ function startGeniaAIListening(){
  };
  try{recognition.start()}catch(err){
   if(geniaAIRecognition===recognition)geniaAIRecognition=null;
-  button.classList.remove('recording');button.textContent='🎙';
+  button.classList.remove('recording');button.textContent='〰';
   status.textContent='Non riesco ad avviare il microfono. Premi di nuovo il microfono.';
  }
 }
