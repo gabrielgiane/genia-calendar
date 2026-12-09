@@ -1316,14 +1316,27 @@ function saveGeniaAIHistory(){
 
 /* Sintesi vocale gratuita tramite le voci già presenti nel browser/telefono */
 let geniaAIVoiceWakeLock=null;
+let geniaAIWakeLockRequest=null;
 async function acquireGeniaAIWakeLock(){
- if(!('wakeLock' in navigator))return;
- try{if(!geniaAIVoiceWakeLock)geniaAIVoiceWakeLock=await navigator.wakeLock.request('screen')}
- catch(err){console.warn('Genia: impossibile mantenere acceso lo schermo',err)}
+ if(!('wakeLock' in navigator)||!geniaAIVoiceConversation||document.visibilityState!=='visible')return;
+ if(geniaAIVoiceWakeLock&&!geniaAIVoiceWakeLock.released)return;
+ if(geniaAIWakeLockRequest)return geniaAIWakeLockRequest;
+ geniaAIWakeLockRequest=(async()=>{
+  try{
+   const lock=await navigator.wakeLock.request('screen');
+   geniaAIVoiceWakeLock=lock;
+   lock.addEventListener('release',()=>{
+    if(geniaAIVoiceWakeLock===lock)geniaAIVoiceWakeLock=null;
+    if(geniaAIVoiceConversation&&document.visibilityState==='visible')setTimeout(()=>acquireGeniaAIWakeLock(),250);
+   },{once:true});
+  }catch(err){console.warn('Genia: impossibile mantenere acceso lo schermo',err)}
+  finally{geniaAIWakeLockRequest=null}
+ })();
+ return geniaAIWakeLockRequest;
 }
 async function releaseGeniaAIWakeLock(){
- if(!geniaAIVoiceWakeLock)return;
  const lock=geniaAIVoiceWakeLock;geniaAIVoiceWakeLock=null;
+ if(!lock)return;
  try{await lock.release()}catch(err){console.warn('Genia: rilascio wake lock non riuscito',err)}
 }
 document.addEventListener('visibilitychange',()=>{
@@ -1347,8 +1360,8 @@ function stopGeniaAIVoice(){
 }
 function normalizeGeniaVoiceText(text){
  return String(text||'')
-  .replace(/\bciao\s+genio\b/gi,'Ciao Genia')
-  .replace(/\behi\s+genio\b/gi,'Ehi Genia');
+  .replace(/\beugenia\b/gi,'Genia')
+  .replace(/\b(genio|genìo)\b/gi,'Genia');
 }
 function startGeniaAIListening(){
  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
