@@ -1437,13 +1437,22 @@ function startGeniaAIListening(){
   status.textContent='Non riesco ad avviare il microfono. Premi di nuovo il microfono.';
  }
 }
+function removeGeniaSpeechEmoji(text){
+ return String(text||'').replace(/[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\uFE0F\\u200D]/gu,'').replace(/\\s{2,}/g,' ').trim();
+}
+function isGeniaConversationFarewell(text){
+ const value=String(text||'').trim().toLocaleLowerCase('it-IT').replace(/[.!?…]+$/g,'').trim();
+ if(!value)return false;
+ return /^(?:(?:ok(?:ay)?|va bene|d'accordo)[, ]*)?(?:grazie[, ]*)?(?:ciao|arrivederci|a presto|buona giornata|buona serata|buonanotte|chiudi conversazione|basta così)?$/i.test(value)
+  && /\\b(?:ciao|arrivederci|a presto|buona giornata|buona serata|buonanotte|chiudi conversazione|basta così|grazie)\\b/i.test(value);
+}
 function speakGeniaAIReply(text){
  if(!geniaAIVoiceEnabled||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
   if(geniaAIVoiceConversation)startGeniaAIListening();
   return;
  }
  stopGeniaAIListening();stopGeniaAIVoice();
- const spoken=String(text||'').replace(/https?:\/\/\S+/g,'').replace(/[*_#`>]/g,'').replace(/\s+/g,' ').replace(/Genia/gi,'Genìa').trim();
+ const spoken=removeGeniaSpeechEmoji(String(text||'').replace(/https?:\\/\\/\\S+/g,'').replace(/[*_#`>]/g,'').replace(/\\s+/g,' ').replace(/Genia/gi,'Genìa'));
  if(!spoken){if(geniaAIVoiceConversation)startGeniaAIListening();return}
  const utterance=new SpeechSynthesisUtterance(spoken);
  utterance.lang='it-IT';utterance.rate=1.2;utterance.pitch=1;
@@ -1493,6 +1502,12 @@ async function sendGeniaAIMessage(){
  loadGeniaAIHistory();
  geniaAIHistory.push({role:'user',text:message});saveGeniaAIHistory();renderGeniaAIChat();
  input.value='';send.disabled=true;mic.disabled=true;status.textContent='Genia sta pensando…';
+ if(isGeniaConversationFarewell(message)){
+  geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();
+  const farewell='Va bene, a presto!';geniaAIHistory.push({role:'model',text:farewell});geniaAIHistory=geniaAIHistory.slice(-24);saveGeniaAIHistory();renderGeniaAIChat();
+  status.textContent='Conversazione conclusa. Quando vuoi, puoi richiamare Genia.';
+  send.disabled=false;mic.disabled=false;speakGeniaAIReply(farewell);return;
+ }
  try{
   const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
   if(sessionError||!session?.access_token)throw new Error('Sessione scaduta. Esci e accedi nuovamente.');
