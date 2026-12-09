@@ -1338,16 +1338,27 @@ function startGeniaAIListening(){
  if(!SpeechRecognition){status.textContent='Il riconoscimento vocale non è disponibile in questo browser. Usa Chrome.';geniaAIVoiceConversation=false;return}
  const recognition=new SpeechRecognition();geniaAIRecognition=recognition;
  recognition.lang='it-IT';recognition.interimResults=true;recognition.continuous=true;recognition.maxAlternatives=1;
- let finalText='',hadSpeech=false;
+ let finalText='',hadSpeech=false,silenceTimer=null;
+ const finishAfterSilence=()=>{
+  if(silenceTimer)clearTimeout(silenceTimer);
+  silenceTimer=setTimeout(()=>{
+   if(geniaAIVoiceConversation&&geniaAIRecognition===recognition){
+    status.textContent='Invio del messaggio…';
+    try{recognition.stop()}catch{}
+   }
+  },1600);
+ };
  button.classList.add('recording');button.textContent='■';
- status.textContent='Genia ti ascolta. Parla quando vuoi.';
+ status.textContent='Genia ti ascolta. Quando finisci di parlare, invierà il messaggio automaticamente.';
  recognition.onresult=event=>{
   let interim='';
   for(let i=event.resultIndex;i<event.results.length;i++){
    const transcript=event.results[i][0].transcript;
-   if(event.results[i].isFinal){finalText+=transcript+' ';hadSpeech=true}else interim+=transcript;
+   if(transcript&&transcript.trim())hadSpeech=true;
+   if(event.results[i].isFinal){finalText+=transcript+' ';}else interim+=transcript;
   }
   $('geniaAIInput').value=(finalText+interim).trim();
+  if(hadSpeech)finishAfterSilence();
  };
  recognition.onerror=event=>{
   geniaAIRecognitionError=event.error||'';
@@ -1358,10 +1369,12 @@ function startGeniaAIListening(){
   }
  };
  recognition.onend=()=>{
+  if(silenceTimer)clearTimeout(silenceTimer);
   if(geniaAIRecognition===recognition)geniaAIRecognition=null;
-  button.classList.remove('recording');button.textContent='🎙';
-  if(hadSpeech&&finalText.trim()){
-   $('geniaAIInput').value=finalText.trim();
+  button.classList.remove('recording');button.textContent='〰';
+  const recognizedText=String($('geniaAIInput').value||finalText).trim();
+  if(hadSpeech&&recognizedText){
+   $('geniaAIInput').value=recognizedText;
    if(geniaAIVoiceConversation){sendGeniaAIMessage();return}
   }
   if(geniaAIVoiceConversation&&geniaAIVoiceEnabled){
