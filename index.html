@@ -335,6 +335,20 @@ main#appMain{min-width:0}
 .genia-ai button.recording{background:#a8323c;animation:geniaPulse 1s infinite alternate}
 @keyframes geniaPulse{to{filter:brightness(1.35)}}
 @media(max-width:760px){.genia-ai{padding:11px}.genia-ai-log{height:210px}.genia-ai-compose{gap:6px}.genia-ai-compose button{flex-basis:42px;min-width:42px}}
+
+/* Archivio conversazioni Genia AI */
+.genia-ai-head{position:relative}
+.genia-ai-conversations{position:relative;margin:0 0 10px;padding:12px;border:1px solid #405779;border-radius:12px;background:#0c1628;max-height:300px;overflow:auto}
+.genia-ai-conversations[hidden]{display:none!important}
+.genia-ai-conversations-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px;color:#edf3ff}
+.genia-ai-conversations-head button{padding:7px 10px;min-height:34px;font-size:12px}
+.genia-ai-conversation-list{display:grid;gap:6px}
+.genia-ai-conversation-item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 10px;border:1px solid #293d5d;border-radius:9px;background:#14233b;color:#eaf1ff;min-height:44px}
+.genia-ai-conversation-item.active{border-color:#75a5ff;background:#203b64}
+.genia-ai-conversation-item span{display:block;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.genia-ai-conversation-item small{color:#91a1bb;font-size:10px;white-space:nowrap}
+.genia-ai-conversations-empty{font-size:12px;color:#91a1bb;padding:8px 2px}
+.genia-ai-history-close{width:100%;margin-top:9px;min-height:34px;font-size:12px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -419,7 +433,12 @@ main#appMain{min-width:0}
     <div class="genia-ai-head">
       <div class="spark">✦</div>
       <div style="flex:1;min-width:0"><div class="genia-ai-title">Genia AI</div><div class="genia-ai-sub">Assistente personale · chat e messaggi vocali</div></div>
-      <span class="genia-ai-sub">AI</span>
+      <button id="geniaAIHistoryToggle" class="secondary" type="button" aria-label="Apri conversazioni" title="Conversazioni" style="padding:7px 10px;min-height:38px;white-space:nowrap">☰ Chat</button>
+    </div>
+    <div class="genia-ai-conversations" id="geniaAIConversations" hidden>
+      <div class="genia-ai-conversations-head"><strong>Le tue conversazioni</strong><button id="geniaAINewChat" type="button">＋ Nuova</button></div>
+      <div id="geniaAIConversationList" class="genia-ai-conversation-list"></div>
+      <button id="geniaAIHistoryClose" class="secondary genia-ai-history-close" type="button">Chiudi</button>
     </div>
     <div class="genia-ai-log" id="geniaAIChat" aria-live="polite">
       <div class="genia-ai-msg model">Ciao! Sono Genia. Puoi scrivermi oppure premere il microfono per dettare un messaggio.</div>
@@ -1285,8 +1304,18 @@ let geniaAIHistory=[];
 let geniaAIPendingAction=null;
 let geniaAIHistoryOwner='';
 let geniaAIRecognition=null;
+let geniaAIConversations=[];
+let geniaAICurrentConversationId='';
 function geniaAIStorageKey(){return 'genia_ai_chat_'+(currentUser?.id||'offline')}
+function geniaAIConversationsKey(){return 'genia_ai_conversations_'+(currentUser?.id||'offline')}
+function geniaAIActiveConversationKey(){return 'genia_ai_active_'+(currentUser?.id||'offline')}
 function geniaAIPendingStorageKey(){return 'genia_ai_pending_'+(currentUser?.id||'offline')}
+function geniaAINewConversationId(){return 'chat-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)}
+function geniaAICleanMessages(items){return Array.isArray(items)?items.filter(x=>x&&['user','model'].includes(x.role)&&typeof x.text==='string').slice(-24):[]}
+function geniaAIConversationTitle(messages){
+ const first=(messages||[]).find(x=>x.role==='user'&&x.text);
+ return first?first.text.replace(/\\s+/g,' ').trim().slice(0,42)+(first.text.trim().length>42?'…':''):'Nuova conversazione';
+}
 function saveGeniaAIPendingAction(token){
  geniaAIPendingAction=token;
  try{localStorage.setItem(geniaAIPendingStorageKey(),JSON.stringify({token,expiresAt:Date.now()+5*60*1000}))}catch(err){console.warn('Genia AI: conferma non salvata',err)}
@@ -1306,12 +1335,70 @@ function loadGeniaAIHistory(){
  const owner=currentUser?.id||'offline';
  if(geniaAIHistoryOwner===owner)return;
  geniaAIHistoryOwner=owner;
- try{const saved=JSON.parse(localStorage.getItem(geniaAIStorageKey())||'[]');geniaAIHistory=Array.isArray(saved)?saved.filter(x=>x&&['user','model'].includes(x.role)&&typeof x.text==='string').slice(-24):[]}catch{geniaAIHistory=[]}
+ try{
+  const saved=JSON.parse(localStorage.getItem(geniaAIConversationsKey())||'null');
+  geniaAIConversations=Array.isArray(saved)?saved.filter(x=>x&&typeof x.id==='string').map(x=>({...x,messages:geniaAICleanMessages(x.messages)})):[];
+  if(!geniaAIConversations.length){
+   const legacy=JSON.parse(localStorage.getItem(geniaAIStorageKey())||'[]');
+   const messages=geniaAICleanMessages(legacy);
+   const id=geniaAINewConversationId();
+   geniaAIConversations=[{id,title:geniaAIConversationTitle(messages),messages,updatedAt:Date.now()}];
+  }
+  const active=localStorage.getItem(geniaAIActiveConversationKey());
+  geniaAICurrentConversationId=geniaAIConversations.some(x=>x.id===active)?active:geniaAIConversations.slice().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))[0].id;
+  const current=geniaAIConversations.find(x=>x.id===geniaAICurrentConversationId);
+  geniaAIHistory=current?current.messages.slice():[];
+  saveGeniaAIHistory();
+ }catch(err){
+  console.warn('Genia AI: archivio conversazioni non leggibile',err);
+  geniaAIConversations=[];geniaAIHistory=[];geniaAICurrentConversationId=geniaAINewConversationId();
+  saveGeniaAIHistory();
+ }
  loadGeniaAIPendingAction();
  renderGeniaAIChat();
 }
 function saveGeniaAIHistory(){
- try{localStorage.setItem(geniaAIStorageKey(),JSON.stringify(geniaAIHistory.slice(-24)))}catch(err){console.warn('Genia AI: cronologia non salvata',err)}
+ try{
+  let current=geniaAIConversations.find(x=>x.id===geniaAICurrentConversationId);
+  if(!current){current={id:geniaAICurrentConversationId||geniaAINewConversationId(),title:'Nuova conversazione',messages:[],updatedAt:Date.now()};geniaAICurrentConversationId=current.id;geniaAIConversations.unshift(current)}
+  current.messages=geniaAIHistory.slice(-24);
+  current.title=geniaAIConversationTitle(current.messages);
+  current.updatedAt=Date.now();
+  geniaAIConversations.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  localStorage.setItem(geniaAIConversationsKey(),JSON.stringify(geniaAIConversations.slice(0,100)));
+  localStorage.setItem(geniaAIActiveConversationKey(),geniaAICurrentConversationId);
+  localStorage.setItem(geniaAIStorageKey(),JSON.stringify(geniaAIHistory.slice(-24)));
+  renderGeniaAIConversationList();
+ }catch(err){console.warn('Genia AI: cronologia non salvata',err)}
+}
+function renderGeniaAIConversationList(){
+ const list=$('geniaAIConversationList');if(!list)return;
+ list.replaceChildren();
+ if(!geniaAIConversations.length){const empty=document.createElement('div');empty.className='genia-ai-conversations-empty';empty.textContent='Non ci sono ancora conversazioni salvate.';list.append(empty);return}
+ geniaAIConversations.slice().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).forEach(item=>{
+  const button=document.createElement('button');button.type='button';button.className='genia-ai-conversation-item'+(item.id===geniaAICurrentConversationId?' active':'');
+  const title=document.createElement('span');title.textContent=item.title||'Nuova conversazione';
+  const date=document.createElement('small');date.textContent=item.updatedAt?new Date(item.updatedAt).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'}):'';
+  button.append(title,date);button.addEventListener('click',()=>openGeniaAIConversation(item.id));list.append(button);
+ });
+}
+function openGeniaAIConversations(){const panel=$('geniaAIConversations');if(panel)panel.hidden=false;renderGeniaAIConversationList()}
+function closeGeniaAIConversations(){const panel=$('geniaAIConversations');if(panel)panel.hidden=true}
+function stopGeniaAIForConversationSwitch(){
+ geniaAIVoiceConversation=false;geniaAIVoiceSessionHasExchange=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();clearGeniaAIPendingAction();
+}
+function openGeniaAIConversation(id){
+ const selected=geniaAIConversations.find(x=>x.id===id);if(!selected)return;
+ stopGeniaAIForConversationSwitch();geniaAICurrentConversationId=id;geniaAIHistory=selected.messages.slice();
+ try{localStorage.setItem(geniaAIActiveConversationKey(),id)}catch{}
+ renderGeniaAIChat();renderGeniaAIConversationList();closeGeniaAIConversations();
+ $('geniaAIStatus').textContent='Conversazione riaperta. Puoi continuare da dove eri rimasto.';
+}
+function startNewGeniaAIConversation(){
+ stopGeniaAIForConversationSwitch();geniaAICurrentConversationId=geniaAINewConversationId();geniaAIHistory=[];
+ geniaAIConversations.unshift({id:geniaAICurrentConversationId,title:'Nuova conversazione',messages:[],updatedAt:Date.now()});
+ saveGeniaAIHistory();renderGeniaAIChat();closeGeniaAIConversations();
+ $('geniaAIInput').value='';$('geniaAIStatus').textContent='Nuova conversazione pronta. Di cosa vuoi parlare?';
 }
 
 /* Sintesi vocale gratuita tramite le voci già presenti nel browser/telefono */
@@ -1517,6 +1604,7 @@ function renderGeniaAIChat(){
   });
  }
  log.scrollTop=log.scrollHeight;
+ renderGeniaAIConversationList();
 }
 async function sendGeniaAIMessage(){
  const input=$('geniaAIInput'),status=$('geniaAIStatus'),send=$('geniaAISend'),mic=$('geniaAIMic');
@@ -1568,6 +1656,9 @@ async function sendGeniaAIMessage(){
  }finally{send.disabled=false;mic.disabled=false;input.focus()}
 }
 updateGeniaAIVoiceButton();
+$('geniaAIHistoryToggle').addEventListener('click',openGeniaAIConversations);
+$('geniaAIHistoryClose').addEventListener('click',closeGeniaAIConversations);
+$('geniaAINewChat').addEventListener('click',startNewGeniaAIConversation);
 $('geniaAIVoiceToggle').addEventListener('click',()=>{
  geniaAIVoiceEnabled=!geniaAIVoiceEnabled;
  try{localStorage.setItem('genia_ai_voice_enabled',String(geniaAIVoiceEnabled))}catch{}
