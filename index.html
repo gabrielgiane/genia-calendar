@@ -326,6 +326,8 @@ main#appMain{min-width:0}
 .genia-ai-compose{display:flex;gap:7px;align-items:center;margin-top:9px}
 .genia-ai-compose input{flex:1;min-width:0}
 .genia-ai-compose button{flex:0 0 44px;padding:8px;min-width:44px}
+.genia-ai-compose #geniaAIMic{flex:0 0 46px;min-width:46px;height:46px;border-radius:50%;font-size:21px;padding:0;border:1px solid #6b8fc1;background:#203d65;color:#fff;box-shadow:0 0 0 2px #203d6533}
+.genia-ai-compose #geniaAIMic.recording{background:#a8323c;border-color:#ef7b84;box-shadow:0 0 0 4px #a8323c33}
 .genia-ai-status{font-size:11px;color:#91a1bb;margin-top:7px;min-height:16px}
 .genia-ai-voice-controls{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
 .genia-ai-voice-controls button{font-size:12px;padding:7px 11px;min-height:34px}
@@ -424,7 +426,7 @@ main#appMain{min-width:0}
     </div>
     <div class="genia-ai-compose">
       <input id="geniaAIInput" type="text" maxlength="4000" placeholder="Scrivi o detta un messaggio…" autocomplete="off">
-      <button id="geniaAIMic" class="secondary" type="button" aria-label="Detta un messaggio" title="Detta un messaggio">🎙</button>
+      <button id="geniaAIMic" class="secondary" type="button" aria-label="Avvia conversazione vocale con Genia" title="Avvia conversazione vocale">〰</button>
       <button id="geniaAISend" type="button" aria-label="Invia messaggio" title="Invia">➤</button>
     </div>
     <div class="genia-ai-status" id="geniaAIStatus">I messaggi restano salvati su questo dispositivo. Accedi a Genia per usare l'assistente.</div>
@@ -1324,7 +1326,7 @@ let geniaAIVoiceConversation=false;
 let geniaAIRecognitionError='';
 function stopGeniaAIListening(){
  if(geniaAIRecognition){const active=geniaAIRecognition;geniaAIRecognition=null;try{active.onend=null;active.stop()}catch{}}
- const button=$('geniaAIMic');if(button){button.classList.remove('recording');button.textContent='🎙'}
+ const button=$('geniaAIMic');if(button){button.classList.remove('recording');button.textContent='〰'}
 }
 function stopGeniaAIVoice(){
  if('speechSynthesis' in window)window.speechSynthesis.cancel();
@@ -1487,10 +1489,13 @@ $('geniaAIMic').addEventListener('click',()=>{
   geniaAIVoiceConversation=false;stopGeniaAIListening();
   status.textContent='Ascolto fermato.';return;
  }
- if(geniaAIVoiceEnabled){
-  if(!SpeechRecognition){status.textContent='Il riconoscimento vocale non è supportato. Prova con Chrome aggiornato.';return}
-  stopGeniaAIVoice();geniaAIVoiceConversation=true;startGeniaAIListening();return;
+ if(!SpeechRecognition){status.textContent='Il riconoscimento vocale non è supportato. Prova con Chrome aggiornato.';return}
+ if(!geniaAIVoiceEnabled){
+  geniaAIVoiceEnabled=true;
+  try{localStorage.setItem('genia_ai_voice_enabled','true')}catch{}
+  updateGeniaAIVoiceButton();
  }
+ stopGeniaAIVoice();geniaAIVoiceConversation=true;startGeniaAIListening();return;
  if(!SpeechRecognition){status.textContent='La dettatura vocale non è supportata da questo browser. Prova con Chrome aggiornato.';return}
  const recognition=new SpeechRecognition();geniaAIRecognition=recognition;
  recognition.lang='it-IT';recognition.interimResults=true;recognition.continuous=false;
