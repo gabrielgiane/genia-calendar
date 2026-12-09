@@ -1350,6 +1350,7 @@ function updateGeniaAIVoiceButton(){
  button.setAttribute('aria-pressed',String(geniaAIVoiceEnabled));
 }
 let geniaAIVoiceConversation=false;
+let geniaAIVoiceSessionHasExchange=false;
 let geniaAIRecognitionError='';
 function stopGeniaAIListening(){
  if(geniaAIRecognition){const active=geniaAIRecognition;geniaAIRecognition=null;try{active.onend=null;active.stop()}catch{}}
@@ -1463,7 +1464,7 @@ function isGeniaConversationFarewell(text){
  if(explicitFarewell.test(value))return true;
  // "Ciao", "grazie", "niente" da soli sono ambigui: all'avvio salutano;
  // dopo almeno uno scambio possono invece indicare che l'utente ha finito.
- const hasPreviousExchange=geniaAIHistory.filter(item=>item&&['user','model'].includes(item.role)).length>1;
+ const hasPreviousExchange=geniaAIVoiceConversation?geniaAIVoiceSessionHasExchange:geniaAIHistory.filter(item=>item&&['user','model'].includes(item.role)).length>1;
  if(!hasPreviousExchange)return false;
  return /^(?:(?:no|ok|okay|va bene|d'accordo|perfetto|bene|grazie|molte grazie|ti ringrazio|a posto|niente|no niente|non serve|non mi serve|per oggi basta|per ora basta|abbiamo finito)\s+)*(?:ciao|ciao genia|arrivederci|a presto|a dopo|alla prossima|ci sentiamo|ci vediamo|buona giornata|buona serata|buonanotte|basta così|basta|stop|fine)(?:\s+(?:genia|e grazie|grazie|a presto))*$/.test(value)
   || /^(?:ok|okay|va bene|d'accordo|perfetto|bene|grazie|molte grazie|ti ringrazio|a posto|niente|no niente|no grazie|niente grazie|non serve|non mi serve|non ho altro|non ho altre domande|per oggi basta|per ora basta|per adesso è tutto|è tutto|abbiamo finito|basta così|basta|stop|fine)$/.test(value);
@@ -1547,6 +1548,7 @@ async function sendGeniaAIMessage(){
   if(typeof result.reply!=='string'||!result.reply.trim())throw new Error('Genia non ha restituito una risposta. Riprova.');
   if(result.action?.type==='pending_update'&&typeof result.action.token==='string')saveGeniaAIPendingAction(result.action.token);
   if(['updated','deleted','birthday_updated','birthday_deleted','birthday_created'].includes(result.action?.type))clearGeniaAIPendingAction();
+  if(geniaAIVoiceConversation)geniaAIVoiceSessionHasExchange=true;
   geniaAIHistory.push({role:'model',text:result.reply.trim()});geniaAIHistory=geniaAIHistory.slice(-24);saveGeniaAIHistory();renderGeniaAIChat();
   speakGeniaAIReply(result.reply.trim());
   const actionType=result.action?.type||'';
@@ -1592,7 +1594,7 @@ $('geniaAIMic').addEventListener('click',()=>{
   try{localStorage.setItem('genia_ai_voice_enabled','true')}catch{}
   updateGeniaAIVoiceButton();
  }
- stopGeniaAIVoice();geniaAIVoiceConversation=true;acquireGeniaAIWakeLock();startGeniaAIListening();return;
+ stopGeniaAIVoice();geniaAIVoiceSessionHasExchange=false;geniaAIVoiceConversation=true;acquireGeniaAIWakeLock();startGeniaAIListening();return;
  if(!SpeechRecognition){status.textContent='La dettatura vocale non è supportata da questo browser. Prova con Chrome aggiornato.';return}
  const recognition=new SpeechRecognition();geniaAIRecognition=recognition;
  recognition.lang='it-IT';recognition.interimResults=true;recognition.continuous=false;
