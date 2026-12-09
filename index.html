@@ -320,6 +320,9 @@ main#appMain{min-width:0}
 .genia-ai-msg{max-width:88%;padding:10px 12px;border-radius:13px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.45}
 .genia-ai-msg.user{align-self:flex-end;background:#244575;color:#f4f7fb;border-bottom-right-radius:4px}
 .genia-ai-msg.model{align-self:flex-start;background:#1a2944;color:#edf3ff;border:1px solid #354b6d;border-bottom-left-radius:4px}
+.genia-ai-answer{align-self:flex-start;display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:100%}
+.genia-ai-copy{font-size:11px;padding:4px 9px;min-height:28px;border:1px solid #405779;border-radius:8px;background:#172b4b;color:#cbd8ed;cursor:pointer}
+.genia-ai-copy:active{filter:brightness(1.25)}
 .genia-ai-compose{display:flex;gap:7px;align-items:center;margin-top:9px}
 .genia-ai-compose input{flex:1;min-width:0}
 .genia-ai-compose button{flex:0 0 44px;padding:8px;min-width:44px}
@@ -1307,6 +1310,20 @@ function loadGeniaAIHistory(){
 function saveGeniaAIHistory(){
  try{localStorage.setItem(geniaAIStorageKey(),JSON.stringify(geniaAIHistory.slice(-24)))}catch(err){console.warn('Genia AI: cronologia non salvata',err)}
 }
+async function copyGeniaAIMessage(text,button){
+ const original=button.textContent;
+ try{
+  if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text)}
+  else{
+   const area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.opacity='0';document.body.append(area);area.select();
+   const copied=document.execCommand('copy');area.remove();if(!copied)throw new Error('Copia non disponibile');
+  }
+  button.textContent='Copiato ✓';const status=$('geniaAIStatus');if(status)status.textContent='Risposta copiata negli appunti.';
+  setTimeout(()=>{if(button.isConnected)button.textContent=original},1600);
+ }catch(err){
+  const status=$('geniaAIStatus');if(status)status.textContent='Non sono riuscita a copiare il messaggio. Riprova.';
+ }
+}
 function renderGeniaAIChat(){
  const log=$('geniaAIChat');if(!log)return;
  log.replaceChildren();
@@ -1314,7 +1331,12 @@ function renderGeniaAIChat(){
   const welcome=document.createElement('div');welcome.className='genia-ai-msg model';welcome.textContent='Ciao! Sono Genia. Puoi scrivermi oppure premere il microfono per dettare un messaggio.';log.append(welcome);
  }else{
   geniaAIHistory.slice(-24).forEach(item=>{
-   const bubble=document.createElement('div');bubble.className='genia-ai-msg '+(item.role==='user'?'user':'model');bubble.textContent=item.text;log.append(bubble);
+   const bubble=document.createElement('div');bubble.className='genia-ai-msg '+(item.role==='user'?'user':'model');bubble.textContent=item.text;
+   if(item.role==='model'){
+    const wrap=document.createElement('div');wrap.className='genia-ai-answer';wrap.append(bubble);
+    const copy=document.createElement('button');copy.type='button';copy.className='genia-ai-copy';copy.textContent='Copia';copy.setAttribute('aria-label','Copia tutta la risposta di Genia');
+    copy.addEventListener('click',()=>copyGeniaAIMessage(item.text,copy));wrap.append(copy);log.append(wrap);
+   }else log.append(bubble);
   });
  }
  log.scrollTop=log.scrollHeight;
