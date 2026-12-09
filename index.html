@@ -1794,6 +1794,24 @@ $('geniaAIMic').addEventListener('click',()=>{
 
 
 render();$('eventDate').value=selected;
+
+// Apertura diretta della sezione Genia AI dai pulsanti del widget Android.
+// Il widget non conserva credenziali: la chat usa la normale sessione Genia del browser.
+const geniaWidgetMode=new URLSearchParams(window.location.search).get('geniaWidget');
+if(geniaWidgetMode==='chat'||geniaWidgetMode==='voice'){
+ window.addEventListener('load',()=>{
+  setTimeout(()=>{
+   const panel=document.querySelector('.genia-ai');
+   if(panel)panel.scrollIntoView({behavior:'smooth',block:'center'});
+   if(geniaWidgetMode==='voice'){
+    setTimeout(()=>{const mic=$('geniaAIMic');if(mic)mic.click()},450);
+   }else{
+    const input=$('geniaAIInput');
+    if(input)input.focus({preventScroll:true});
+   }
+  },900);
+ });
+}
 </script>
 <script>
 if ("serviceWorker" in navigator) {
