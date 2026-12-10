@@ -38,7 +38,8 @@ jobs:
           APK=genia-calendar-android.apk
           unzip -t "$APK" >/dev/null
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
-          "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
           "$BUILD_TOOLS/aapt" dump badging "$APK" | tee /tmp/genia-badging.txt
           grep -q "package: name='it.genia.widget'" /tmp/genia-badging.txt
           grep -q "application-label:'Genia AI'" /tmp/genia-badging.txt
@@ -49,6 +50,17 @@ jobs:
           grep -q 'imhuiwzyrucesxtdfpdj.supabase.co' index.html
           curl --fail --silent --show-error --location --output /dev/null https://gabrielgiane.github.io/genia-calendar/
           sha256sum "$APK"
+      - name: Test real Android package installation in emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb install -r genia-calendar-android.apk
+            adb shell pm path it.genia.widget
       - uses: actions/upload-artifact@v4
         with:
           name: genia-calendar-android
