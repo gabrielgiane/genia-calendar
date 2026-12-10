@@ -33,6 +33,7 @@ import androidx.browser.customtabs.CustomTabsIntent;
 
 public class MainActivity extends Activity {
     private static final int REQUEST_AUDIO = 701;
+    private static final int REQUEST_NOTIFICATIONS = 702;
     private static final String APP_URL = "https://gabrielgiane.github.io/genia-calendar/";
     private WebView webView;
     private ProgressBar progress;
@@ -171,8 +172,15 @@ public class MainActivity extends Activity {
     private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
     private void ensureWakeWordPermissionAndStart() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startWakeWordService();
-        else if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
+            return;
+        }
+        startWakeWordService();
     }
 
     private void toggleWakeWord() {
@@ -282,7 +290,10 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == REQUEST_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
             if (voiceOnOpen) { if (pageReady) startVoiceFromPage(); }
-            else startWakeWordService();
+            else ensureWakeWordPermissionAndStart();
+        } else if (requestCode == REQUEST_NOTIFICATIONS) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && !voiceOnOpen)
+                startWakeWordService();
         }
     }
 
