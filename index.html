@@ -385,6 +385,9 @@ main#appMain{min-width:0}
 .genia-ai-conversations-empty{font-size:12px;color:#91a1bb;padding:8px 2px}
 .genia-ai-history-close{width:100%;margin-top:9px;min-height:34px;font-size:12px}
 .genia-native-app .authbar a[href*='genia-calendar-android.apk']{display:none!important}
+
+/* Nell'app Android il link per scaricare l'APK non serve: l'app è già installata. */
+html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!important}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
