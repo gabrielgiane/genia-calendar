@@ -1674,8 +1674,8 @@ function speakGeniaAIReply(text){
  const italian=voices.find(v=>/^it(-|_)/i.test(v.lang));
  if(italian)utterance.voice=italian;
  utterance.onstart=()=>acquireGeniaAIWakeLock();
- utterance.onend=()=>{if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening()};
- utterance.onerror=()=>{if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening()};
+ utterance.onend=()=>{if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening();else if(window.GeniaNative)window.GeniaNative.startWakeWord()};
+ utterance.onerror=()=>{if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening();else if(window.GeniaNative)window.GeniaNative.startWakeWord()};
  window.speechSynthesis.speak(utterance);
 }
 async function copyGeniaAIMessage(text,button){
@@ -1767,7 +1767,6 @@ async function sendGeniaAIMessage(){
   const farewell='Va bene, a presto!';geniaAIHistory.push({role:'model',text:farewell});geniaAIHistory=geniaAIHistory.slice(-24);saveGeniaAIHistory();renderGeniaAIChat();
   status.textContent='Conversazione conclusa. Genia torna in ascolto.';
   send.disabled=false;mic.disabled=false;speakGeniaAIReply(farewell);
-  if(window.GeniaNative)setTimeout(()=>window.GeniaNative.startWakeWord(),2400);
   return;
  }
  try{
