@@ -167,7 +167,7 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if ("it.genia.widget".equals(intent.getScheme())) {
+        if (intent.getData() != null && "it.genia.widget".equals(intent.getData().getScheme())) {
             Uri data = intent.getData();
             if (data != null && "auth-callback".equals(data.getHost())) {
                 String code = data.getQueryParameter("code");
