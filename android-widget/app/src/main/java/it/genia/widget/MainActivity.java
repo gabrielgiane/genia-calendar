@@ -297,9 +297,9 @@ public class MainActivity extends Activity {
             wakeEnabled = false;
             wakeButton.setText("🎙 Impostazioni voce");
             if (wakeStatus != null) wakeStatus.setText("Ascolto disattivato");
-        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            startWakeWordService();
-        } else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
+        } else {
+            ensureWakeWordPermissionAndStart();
+        }
     }
 
     private void startWakeWordService() {
@@ -402,8 +402,12 @@ public class MainActivity extends Activity {
             if (voiceOnOpen) { if (pageReady) startVoiceFromPage(); }
             else { ensureWakeWordPermissionAndStart(); if (wakeStatus != null) wakeStatus.setText("Permesso microfono concesso. Avvio dell’ascolto…"); }
         } else if (requestCode == REQUEST_NOTIFICATIONS) {
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && !voiceOnOpen)
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED
+                    && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && !voiceOnOpen) {
                 startWakeWordService();
+            } else if (wakeStatus != null) {
+                wakeStatus.setText("Per tenere Genia in ascolto in standby, consenti anche le notifiche.");
+            }
         }
     }
 
@@ -432,11 +436,7 @@ public class MainActivity extends Activity {
         }
         @android.webkit.JavascriptInterface public void startWakeWord() {
             runOnUiThread(() -> {
-                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
-                    return;
-                }
-                startWakeWordService();
+                ensureWakeWordPermissionAndStart();
             });
         }
         @android.webkit.JavascriptInterface public void stopWakeWord() {
