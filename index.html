@@ -323,6 +323,28 @@ main#appMain{min-width:0}
 .genia-dialog{width:min(440px,100%);background:#17243c;color:#f4f7fb;border:1px solid #425574;border-radius:18px;padding:20px;box-shadow:0 24px 70px #0009}
 .genia-dialog h3{margin:0 0 8px;font-size:19px}.genia-dialog p{margin:0 0 12px;color:#c5d1e6;white-space:pre-line}.genia-dialog label{display:block;margin:10px 0 5px;color:#dce8ff}.genia-dialog input{width:100%;min-height:46px}.genia-dialog-actions{display:flex;gap:9px;margin-top:17px}.genia-dialog-actions button{flex:1;min-height:46px}.genia-dialog .danger{background:#a8323c}
 \n.logo{display:block;object-fit:cover;padding:0;background:transparent;box-shadow:none}\n.genia-save-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:5000;width:min(420px,calc(100% - 28px));background:#173b32;color:#f2fff8;border:1px solid #3d8a70;border-radius:15px;padding:14px 16px;box-shadow:0 12px 35px #0007;animation:geniaToastIn .2s ease-out}.genia-save-toast strong{display:block;font-size:15px;margin-bottom:5px}.genia-save-toast span{display:block;font-size:13px;line-height:1.45;color:#d4eee3}.genia-save-toast .toast-close{position:absolute;right:9px;top:7px;background:transparent;color:inherit;border:0;padding:4px 8px;min-height:0}@keyframes geniaToastIn{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+/* Dashboard principale Genia AI */
+.home-dashboard{padding:4px 2px 8px}
+.home-welcome{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 2px 16px}
+.home-welcome h2{font-size:20px;margin:0 0 3px;color:#1d2b45}
+.home-welcome p,.workspace-head p{margin:0;color:var(--muted);font-size:13px}
+.home-live{font-size:11px;color:#247653;background:#e8f6ef;border-radius:20px;padding:7px 10px;white-space:nowrap}
+.home-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.home-tile{min-height:145px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:7px;padding:16px;border:1px solid #e3eaf5;border-radius:16px;background:#fff;color:#23324c;box-shadow:0 5px 18px #17243b0a}
+.home-tile:hover{border-color:#9bb2df;transform:translateY(-1px)}
+.home-tile strong{font-size:15px}.home-tile small{font-size:12px;color:#77849a;font-weight:450}
+.tile-icon{display:grid;place-items:center;width:37px;height:37px;border-radius:12px;background:#edf3ff;color:#4266ad;font-size:21px;font-weight:800}
+.tile-arrow{margin-top:auto;color:#456bb5;font-size:12px;font-weight:700}
+.home-tile.upcoming{background:#f8f9fc;border-style:dashed;color:#6d788c;cursor:default}
+.home-tile.upcoming .tile-icon{background:#edf0f5;color:#8993a5}
+.tile-status{margin-top:auto;border-radius:20px;background:#eef0f4;color:#737e90;padding:4px 9px;font-size:11px;font-weight:700}
+.feature-workspace{padding:2px 0}
+.feature-workspace[hidden],.home-dashboard[hidden]{display:none!important}
+.workspace-head{display:flex;align-items:center;gap:13px;margin:0 0 16px;padding-bottom:13px;border-bottom:1px solid var(--line)}
+.workspace-head h2{margin:0 0 3px;font-size:19px}
+.workspace-head button{flex:none}
+@media(max-width:760px){.home-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.home-tile{min-height:138px;padding:13px}.home-welcome{align-items:flex-start;flex-direction:column;gap:8px}}
+@media(max-width:390px){.home-tiles{gap:8px}.home-tile{padding:11px;min-height:132px}.home-tile strong{font-size:14px}.home-tile small{font-size:11px}}
 /* Genia AI chat */
 .genia-ai{margin:0 0 16px;padding:14px;border:1px solid #36527b;border-radius:16px;background:linear-gradient(145deg,#172b4b,#111c30)}
 .genia-ai-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
@@ -471,6 +493,22 @@ main#appMain{min-width:0}
       <button id="geniaAIVoiceStop" class="secondary" type="button">■ Ferma voce</button>
     </div>
   </section>
+  <section class="home-dashboard" id="homeDashboard" aria-label="Sezioni Genia AI">
+    <div class="home-welcome"><div><h2>Il tuo spazio personale</h2><p>Da qui puoi gestire tutto con Genia.</p></div><span class="home-live">● Assistente pronto</span></div>
+    <div class="home-tiles">
+      <button class="home-tile" type="button" data-genia-section="calendar"><span class="tile-icon">▦</span><strong>Calendario</strong><small>Appuntamenti e impegni</small><span class="tile-arrow">Apri →</span></button>
+      <button class="home-tile" type="button" data-genia-section="birthdays"><span class="tile-icon">🎂</span><strong>Compleanni</strong><small>Rubrica e promemoria</small><span class="tile-arrow">Apri →</span></button>
+      <div class="home-tile upcoming"><span class="tile-icon">€</span><strong>Gestione finanze</strong><small>Entrate, uscite e bilanci</small><span class="tile-status">In arrivo</span></div>
+      <div class="home-tile upcoming"><span class="tile-icon">▤</span><strong>Carte fedeltà</strong><small>Le tue tessere sempre con te</small><span class="tile-status">In arrivo</span></div>
+      <div class="home-tile upcoming"><span class="tile-icon">◷</span><strong>Scadenze</strong><small>Pagamenti, rinnovi e avvisi</small><span class="tile-status">In arrivo</span></div>
+    </div>
+  </section>
+  <section id="birthdaysWorkspace" class="feature-workspace" hidden>
+    <div class="workspace-head"><button class="secondary" type="button" id="backHomeBirthdays">← Home</button><div><h2>Compleanni</h2><p>Gestisci le persone e i relativi promemoria.</p></div></div>
+    <div id="birthdayWorkspaceContent"></div>
+  </section>
+  <section id="calendarWorkspace" class="feature-workspace" hidden>
+    <div class="workspace-head"><button class="secondary" type="button" id="backHomeCalendar">← Home</button><div><h2>Calendario</h2><p>Appuntamenti, impegni e sincronizzazione.</p></div></div>
   <div class="toprow">
     <div class="monthnav"><button class="secondary" id="prev">‹</button><h2 id="monthTitle"></h2><button class="secondary" id="next">›</button></div>
     <button id="newEvent">＋ Nuovo impegno</button>
@@ -502,6 +540,7 @@ main#appMain{min-width:0}
       </form>
     </div>
   </div>
+  </section>
 </section>
 </main>
 <footer>GENIA AI · Il tuo assistente personale</footer>
@@ -1886,6 +1925,31 @@ if(geniaWidgetMode==='chat'||geniaWidgetMode==='voice'){
   },900);
  });
 }
+
+// Navigazione della nuova schermata iniziale. I moduli esistenti vengono riutilizzati,
+// senza duplicare o azzerare i dati già salvati.
+(function(){
+ const home=document.getElementById('homeDashboard');
+ const calendar=document.getElementById('calendarWorkspace');
+ const birthdays=document.getElementById('birthdaysWorkspace');
+ const birthdayTools=document.querySelector('.birthday-tools');
+ const birthdayHost=document.getElementById('birthdayWorkspaceContent');
+ if(birthdayTools&&birthdayHost)birthdayHost.appendChild(birthdayTools);
+ function show(view){
+  home.hidden=view!=='home';
+  calendar.hidden=view!=='calendar';
+  birthdays.hidden=view!=='birthdays';
+  window.scrollTo({top:0,behavior:'smooth'});
+ }
+ document.querySelectorAll('[data-genia-section]').forEach(button=>{
+  button.addEventListener('click',()=>{
+   const section=button.getAttribute('data-genia-section');
+   show(section==='calendar'?'calendar':'birthdays');
+  });
+ });
+ document.getElementById('backHomeCalendar')?.addEventListener('click',()=>show('home'));
+ document.getElementById('backHomeBirthdays')?.addEventListener('click',()=>show('home'));
+})();
 </script>
 <script>
 if ("serviceWorker" in navigator) {
