@@ -41,12 +41,14 @@ public class MainActivity extends Activity {
     private boolean wakeEnabled = false;
     private Button wakeButton;
     private SpeechRecognizer speechRecognizer;
+    private String pendingAuthCode;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.rgb(8,19,41));
         getWindow().setNavigationBarColor(Color.rgb(8,19,41));
         buildScreen();
+        handleDeepLinkIntent(getIntent());
         handleLaunchIntent(getIntent());
         if (state == null) webView.loadUrl(APP_URL);
         else webView.restoreState(state);
@@ -79,6 +81,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onPageFinished(WebView view, String url) {
                 pageReady = true;
+                if (pendingAuthCode != null) { String code = pendingAuthCode; pendingAuthCode = null; exchangeNativeAuthCode(code); }
                 if (voiceOnOpen) startVoiceFromPage();
             }
         });
@@ -252,16 +255,24 @@ public class MainActivity extends Activity {
         webView.postDelayed(() -> webView.evaluateJavascript("if(window.geniaStartNativeVoiceSession)window.geniaStartNativeVoiceSession();", null), 900);
     }
 
+    private void handleDeepLinkIntent(Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        Uri data = intent.getData();
+        if ("it.genia.widget".equals(data.getScheme()) && "auth-callback".equals(data.getHost())) {
+            String code = data.getQueryParameter("code");
+            if (code != null) {
+                if (pageReady) exchangeNativeAuthCode(code);
+                else pendingAuthCode = code;
+            }
+        }
+    }
+
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
         if (intent.getData() != null && "it.genia.widget".equals(intent.getData().getScheme())) {
-            Uri data = intent.getData();
-            if (data != null && "auth-callback".equals(data.getHost())) {
-                String code = data.getQueryParameter("code");
-                if (code != null) exchangeNativeAuthCode(code);
-                return;
-            }
+            handleDeepLinkIntent(intent);
+            return;
         }
         handleLaunchIntent(intent);
         if (pageReady && voiceOnOpen) startVoiceFromPage();
