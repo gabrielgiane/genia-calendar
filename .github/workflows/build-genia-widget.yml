@@ -21,7 +21,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.11.1'
-      - name: Build Android app with Genia widget
+      - name: Download Italian Vosk model
+        run: |
+          mkdir -p android-widget/app/src/main/assets
+          curl -L --fail --retry 3 https://alphacephei.com/vosk/models/vosk-model-small-it-0.22.zip -o /tmp/vosk-model-it.zip
+          unzip -q /tmp/vosk-model-it.zip -d /tmp/vosk-model-it
+          mv /tmp/vosk-model-it/vosk-model-small-it-0.22 android-widget/app/src/main/assets/model-it
+          test -f android-widget/app/src/main/assets/model-it/conf/model.conf
+      - name: Build Android app with Genia wake word
         run: |
           gradle -p android-widget :app:assembleDebug
           cp android-widget/app/build/outputs/apk/debug/app-debug.apk genia-calendar-android.apk
@@ -34,7 +41,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: genia-android-latest
-          name: Genia Calendar Android
-          body: App Android Genia Calendar con widget Genia AI integrato.
+          name: Genia Android - prova comando vocale
+          body: APK sperimentale Genia con riconoscimento locale della frase Ciao Genia (modello italiano Vosk).
           files: genia-calendar-android.apk
           make_latest: true
