@@ -4,6 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#17243b">
+<script>
+(function(){
+  const p=new URLSearchParams(window.location.search);
+  const code=p.get('code');
+  if(p.get('nativeAuth')==='1' && code && !window.GeniaNative){
+    window.location.replace('it.genia.widget://auth-callback?code='+encodeURIComponent(code));
+  }
+})();
+</script>
+
 <link rel="manifest" href="./manifest.webmanifest">\n<link rel="icon" href="./genia-ai-logo.svg" type="image/svg+xml">
 <title>Genia AI</title>
 <style>
@@ -522,6 +532,16 @@ let supabaseClient=null;
 try{if(window.supabase&&typeof window.supabase.createClient==='function')supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY)}
 catch(err){console.warn('Genia: accesso cloud non disponibile',err)}
 const supabaseAvailable=!!supabaseClient;
+window.geniaHandleNativeAuthCallback=async function(code){
+ if(!supabaseClient)throw new Error('Servizio di accesso non disponibile.');
+ const {data,error}=await supabaseClient.auth.exchangeCodeForSession(code);
+ if(error)throw error;
+ if(data.session)showApp(data.session.user);
+};
+if(window.__geniaPendingAuthCode){
+ const code=window.__geniaPendingAuthCode;delete window.__geniaPendingAuthCode;
+ window.geniaHandleNativeAuthCallback(code).catch(err=>console.error('Genia accesso Google:',err));
+}
 let currentUser=null;
 let notificationPreferences={event_notifications_enabled:true,birthday_notifications_enabled:true,daily_summary_enabled:false,daily_summary_time:"08:00:00",daily_summary_days:[1,2,3,4,5,6,7]};
 function authMessage(message){$('authError').textContent=message||''}
@@ -888,11 +908,19 @@ $('googleLoginBtn').addEventListener('click',async()=>{
  const btn=$('googleLoginBtn');
  btn.disabled=true;btn.textContent='Apertura Google…';authMessage('');
  try{
-  const {error}=await supabaseClient.auth.signInWithOAuth({
+  const nativeApp=!!window.GeniaNative;
+  const {data,error}=await supabaseClient.auth.signInWithOAuth({
    provider:'google',
-   options:{redirectTo:'https://gabrielgiane.github.io/genia-calendar/'}
+   options:{
+    redirectTo:nativeApp?'https://gabrielgiane.github.io/genia-calendar/?nativeAuth=1':'https://gabrielgiane.github.io/genia-calendar/',
+    ...(nativeApp?{skipBrowserRedirect:true}:{})
+   }
   });
   if(error)throw error;
+  if(nativeApp){
+   if(!data?.url)throw new Error('Non è stato possibile avviare l’accesso Google.');
+   window.GeniaNative.openAuthUrl(data.url);
+  }
  }catch(err){
   authMessage(err.message||'Accesso con Google non riuscito.');
   btn.disabled=false;btn.textContent='Accedi con Google';
@@ -914,7 +942,7 @@ $('googleConnectBtn').addEventListener('click',async()=>{
   });
   const result=await response.json();
   if(!response.ok||!result.url)throw new Error(result.error||'Non è stato possibile avviare il collegamento Google.');
-  window.location.href=result.url;
+  if(window.GeniaNative)window.GeniaNative.openExternal(result.url);else window.location.href=result.url;
  }catch(err){
   alert(err.message||'Errore durante il collegamento a Google Calendar.');
   btn.disabled=false;btn.textContent='Collega Google Calendar';
