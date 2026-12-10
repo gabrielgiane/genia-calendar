@@ -32,6 +32,23 @@ jobs:
         run: |
           gradle -p android-widget :app:assembleDebug
           cp android-widget/app/build/outputs/apk/debug/app-debug.apk genia-calendar-android.apk
+      - name: Verify APK, package and application links
+        run: |
+          set -euo pipefail
+          APK=genia-calendar-android.apk
+          unzip -t "$APK" >/dev/null
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
+          "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | tee /tmp/genia-badging.txt
+          grep -q "package: name='it.genia.widget'" /tmp/genia-badging.txt
+          grep -q "application-label:'Genia AI'" /tmp/genia-badging.txt
+          grep -q 'android:scheme="it.genia.widget"' android-widget/app/src/main/AndroidManifest.xml
+          grep -q 'android:host="auth-callback"' android-widget/app/src/main/AndroidManifest.xml
+          grep -q 'it.genia.widget://auth-callback' index.html
+          grep -q 'geniaHandleNativeAuthCallback' index.html
+          grep -q 'imhuiwzyrucesxtdfpdj.supabase.co' index.html
+          curl --fail --silent --show-error --location --output /dev/null https://gabrielgiane.github.io/genia-calendar/
+          sha256sum "$APK"
       - uses: actions/upload-artifact@v4
         with:
           name: genia-calendar-android
