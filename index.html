@@ -574,18 +574,19 @@ const $=id=>document.getElementById(id);
 const SUPABASE_URL='https://imhuiwzyrucesxtdfpdj.supabase.co';
 const SUPABASE_KEY='sb_publishable_KWs1lgQsVTlfqXEEYu9xuA_evK10WO7';
 let supabaseClient=null;
-try{if(window.supabase&&typeof window.supabase.createClient==='function')supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY)}
+try{if(window.supabase&&typeof window.supabase.createClient==='function'){const nativeOAuthReturn=new URLSearchParams(window.location.search).get('nativeAuth')==='1';supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:!nativeOAuthReturn}})}}
 catch(err){console.warn('Genia: accesso cloud non disponibile',err)}
 const supabaseAvailable=!!supabaseClient;
 window.geniaHandleNativeAuthCallback=async function(code){
  if(!supabaseClient)throw new Error('Servizio di accesso non disponibile.');
  const {data,error}=await supabaseClient.auth.exchangeCodeForSession(code);
  if(error)throw error;
- if(data.session)showApp(data.session.user);
+ if(!data.session)throw new Error('Google ha risposto, ma Genia non ha ricevuto una sessione valida. Riprova l’accesso.');
+ showApp(data.session.user);
 };
 if(window.__geniaPendingAuthCode){
  const code=window.__geniaPendingAuthCode;delete window.__geniaPendingAuthCode;
- window.geniaHandleNativeAuthCallback(code).catch(err=>console.error('Genia accesso Google:',err));
+ window.geniaHandleNativeAuthCallback(code).catch(err=>{console.error('Genia accesso Google:',err);authMessage('Accesso Google non completato: '+(err.message||'errore di sessione'));});
 }
 let currentUser=null;
 let notificationPreferences={event_notifications_enabled:true,birthday_notifications_enabled:true,daily_summary_enabled:false,daily_summary_time:"08:00:00",daily_summary_days:[1,2,3,4,5,6,7]};
