@@ -1503,6 +1503,7 @@ let geniaAIVoiceConversation=false;
 let geniaAIVoiceSessionHasExchange=false;
 let geniaAIRecognitionError='';
 function stopGeniaAIListening(){
+ if(window.GeniaNative){try{window.GeniaNative.stopSpeechInput()}catch{}}
  if(geniaAIRecognition){const active=geniaAIRecognition;geniaAIRecognition=null;try{active.onend=null;active.stop()}catch{}}
  const button=$('geniaAIMic');if(button){button.classList.remove('recording');button.textContent='〰'}
 }
@@ -1515,6 +1516,14 @@ function normalizeGeniaVoiceText(text){
   .replace(/\b(genio|genìo)\b/gi,'Genia');
 }
 function startGeniaAIListening(){
+ if(window.GeniaNative){
+  if(!geniaAIVoiceConversation||!geniaAIVoiceEnabled)return;
+  acquireGeniaAIWakeLock();
+  const button=$('geniaAIMic');if(button){button.classList.add('recording');button.textContent='■'}
+  $('geniaAIStatus').textContent='Genia ti ascolta. Parla quando vuoi.';
+  window.GeniaNative.startSpeechInput();
+  return;
+ }
  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
  const status=$('geniaAIStatus'),button=$('geniaAIMic'),input=$('geniaAIInput');
  if(!geniaAIVoiceConversation||!geniaAIVoiceEnabled||geniaAIRecognition)return;
@@ -1619,6 +1628,36 @@ function isGeniaConversationFarewell(text){
  return /^(?:(?:no|ok|okay|va bene|d'accordo|perfetto|bene|grazie|molte grazie|ti ringrazio|a posto|niente|no niente|non serve|non mi serve|per oggi basta|per ora basta|abbiamo finito)\s+)*(?:ciao|ciao genia|arrivederci|a presto|a dopo|alla prossima|ci sentiamo|ci vediamo|buona giornata|buona serata|buonanotte|basta così|basta|stop|fine)(?:\s+(?:genia|e grazie|grazie|a presto))*$/.test(value)
   || /^(?:ok|okay|va bene|d'accordo|perfetto|bene|grazie|molte grazie|ti ringrazio|a posto|niente|no niente|no grazie|niente grazie|non serve|non mi serve|non ho altro|non ho altre domande|per oggi basta|per ora basta|per adesso è tutto|è tutto|abbiamo finito|basta così|basta|stop|fine)$/.test(value);
 }
+window.geniaStartNativeVoiceSession=function(){
+ geniaAIVoiceEnabled=true;geniaAIVoiceConversation=true;geniaAIVoiceSessionHasExchange=false;
+ try{localStorage.setItem('genia_ai_voice_enabled','true')}catch{}
+ updateGeniaAIVoiceButton();startGeniaAIListening();
+};
+window.geniaNativeVoiceStatus=function(message){
+ const status=$('geniaAIStatus');if(status)status.textContent=String(message||'');
+};
+window.geniaNativeVoiceInput=function(text){
+ if(!geniaAIVoiceConversation)return;
+ const input=$('geniaAIInput'),button=$('geniaAIMic'),status=$('geniaAIStatus');
+ if(!input)return;
+ input.value=normalizeGeniaVoiceText(String(text||'')).trim();
+ if(button){button.classList.remove('recording');button.textContent='〰'}
+ if(!input.value){if(geniaAIVoiceConversation)startGeniaAIListening();return}
+ if(status)status.textContent='Invio del messaggio…';
+ sendGeniaAIMessage();
+};
+window.geniaNativeVoiceError=function(error){
+ const status=$('geniaAIStatus'),button=$('geniaAIMic');
+ if(button){button.classList.remove('recording');button.textContent='〰'}
+ if(error===6||error===7||error==='empty'){
+  geniaAIVoiceConversation=false;stopGeniaAIListening();releaseGeniaAIWakeLock();
+  if(status)status.textContent='Conversazione terminata per inattività. Genia torna in ascolto.';
+  if(window.GeniaNative)window.GeniaNative.startWakeWord();
+ }else{
+  if(status)status.textContent='Non riesco a riconoscere la voce. Premi il microfono e riprova.';
+  if(geniaAIVoiceConversation)startGeniaAIListening();
+ }
+};
 function speakGeniaAIReply(text){
  if(!geniaAIVoiceEnabled||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
   if(geniaAIVoiceConversation)startGeniaAIListening();
@@ -1724,8 +1763,10 @@ async function sendGeniaAIMessage(){
  if(isGeniaConversationFarewell(message)){
   geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();
   const farewell='Va bene, a presto!';geniaAIHistory.push({role:'model',text:farewell});geniaAIHistory=geniaAIHistory.slice(-24);saveGeniaAIHistory();renderGeniaAIChat();
-  status.textContent='Conversazione conclusa. Quando vuoi, puoi richiamare Genia.';
-  send.disabled=false;mic.disabled=false;speakGeniaAIReply(farewell);return;
+  status.textContent='Conversazione conclusa. Genia torna in ascolto.';
+  send.disabled=false;mic.disabled=false;speakGeniaAIReply(farewell);
+  if(window.GeniaNative)setTimeout(()=>window.GeniaNative.startWakeWord(),2400);
+  return;
  }
  try{
   const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
@@ -1785,6 +1826,10 @@ $('geniaAISend').addEventListener('click',sendGeniaAIMessage);
 $('geniaAIInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();sendGeniaAIMessage()}});
 $('geniaAIMic').addEventListener('click',()=>{
  const status=$('geniaAIStatus'),button=$('geniaAIMic');
+ if(window.GeniaNative){
+  if(geniaAIVoiceConversation){geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();status.textContent='Conversazione vocale fermata.';return;}
+  geniaAIVoiceEnabled=true;geniaAIVoiceSessionHasExchange=false;geniaAIVoiceConversation=true;updateGeniaAIVoiceButton();startGeniaAIListening();return;
+ }
  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(geniaAIRecognition){
   geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();
