@@ -41,7 +41,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: genia-android-latest
-          name: Genia Android - prova comando vocale
-          body: APK sperimentale Genia con riconoscimento locale della frase Ciao Genia (modello italiano Vosk).
+          name: Genia AI - applicazione Android integrata
+          body: Genia AI Android: interfaccia integrata, accesso ai servizi Genia e riconoscimento locale della frase Ciao Genia.
           files: genia-calendar-android.apk
           make_latest: true
