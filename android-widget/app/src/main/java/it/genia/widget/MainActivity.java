@@ -7,6 +7,9 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.speech.SpeechRecognizer;
+import android.speech.RecognizerIntent;
+import android.speech.RecognitionListener;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
@@ -37,6 +40,7 @@ public class MainActivity extends Activity {
     private boolean pageReady = false;
     private boolean wakeEnabled = false;
     private Button wakeButton;
+    private SpeechRecognizer speechRecognizer;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -194,10 +198,58 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void startNativeSpeechInput() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            webView.evaluateJavascript("if(window.geniaNativeVoiceError)window.geniaNativeVoiceError('unavailable');", null);
+            return;
+        }
+        try {
+            if (speechRecognizer != null) { speechRecognizer.destroy(); speechRecognizer = null; }
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) { webView.evaluateJavascript("if(window.geniaNativeVoiceStatus)window.geniaNativeVoiceStatus('Ti ascolto… parla adesso.');", null); }
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float rmsdB) {}
+                @Override public void onBufferReceived(byte[] buffer) {}
+                @Override public void onEndOfSpeech() { webView.evaluateJavascript("if(window.geniaNativeVoiceStatus)window.geniaNativeVoiceStatus('Sto elaborando…');", null); }
+                @Override public void onError(int error) { webView.evaluateJavascript("if(window.geniaNativeVoiceError)window.geniaNativeVoiceError(" + error + ");", null); }
+                @Override public void onResults(Bundle results) {
+                    java.util.ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (matches != null && !matches.isEmpty()) {
+                        String value = org.json.JSONObject.quote(matches.get(0));
+                        webView.evaluateJavascript("if(window.geniaNativeVoiceInput)window.geniaNativeVoiceInput(" + value + ");", null);
+                    } else webView.evaluateJavascript("if(window.geniaNativeVoiceError)window.geniaNativeVoiceError('empty');", null);
+                }
+                @Override public void onPartialResults(Bundle partialResults) {}
+                @Override public void onEvent(int eventType, Bundle params) {}
+            });
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "it-IT");
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "it-IT");
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Parla con Genia");
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1700L);
+            speechRecognizer.startListening(intent);
+        } catch (Exception e) { webView.evaluateJavascript("if(window.geniaNativeVoiceError)window.geniaNativeVoiceError('start');", null); }
+    }
+
+    private void stopNativeSpeechInput() {
+        if (speechRecognizer != null) {
+            try { speechRecognizer.cancel(); } catch (Exception ignored) {}
+            try { speechRecognizer.destroy(); } catch (Exception ignored) {}
+            speechRecognizer = null;
+        }
+    }
+
     private void startVoiceFromPage() {
         voiceOnOpen = false;
-        webView.postDelayed(() -> webView.evaluateJavascript(
-            "(function(){var b=document.getElementById('geniaAIMic');if(b){b.click();}})();", null), 900);
+        webView.postDelayed(() -> webView.evaluateJavascript("if(window.geniaStartNativeVoiceSession)window.geniaStartNativeVoiceSession();", null), 900);
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -221,6 +273,12 @@ public class MainActivity extends Activity {
             if (voiceOnOpen) { if (pageReady) startVoiceFromPage(); }
             else startWakeWordService();
         }
+    }
+
+    @Override protected void onDestroy() {
+        stopNativeSpeechInput();
+        if (webView != null) webView.destroy();
+        super.onDestroy();
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
@@ -251,6 +309,12 @@ public class MainActivity extends Activity {
         }
         @android.webkit.JavascriptInterface public void stopWakeWord() {
             runOnUiThread(() -> { stopService(new Intent(MainActivity.this, WakeWordService.class)); wakeEnabled = false; if (wakeButton != null) wakeButton.setText("🎙 Attiva «Ciao Genia»"); });
+        }
+        @android.webkit.JavascriptInterface public void startSpeechInput() {
+            runOnUiThread(() -> startNativeSpeechInput());
+        }
+        @android.webkit.JavascriptInterface public void stopSpeechInput() {
+            runOnUiThread(() -> stopNativeSpeechInput());
         }
         @android.webkit.JavascriptInterface public void openExternal(String url) {
             runOnUiThread(() -> {
