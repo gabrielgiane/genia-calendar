@@ -68,7 +68,7 @@ public class WakeWordService extends Service implements RecognitionListener {
     private void startRecognition() {
         if (detected || speechService != null || model == null) return;
         try {
-            Recognizer recognizer = new Recognizer(model, 16000.0f, "[\\"ciao genia\\"]");
+            Recognizer recognizer = new Recognizer(model, 16000.0f, "[\"ciao genia\"]");
             speechService = new SpeechService(recognizer, 16000.0f);
             speechService.startListening(this);
             updateNotification("In ascolto di «Ciao Genia»");
