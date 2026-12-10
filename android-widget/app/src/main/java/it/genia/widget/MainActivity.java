@@ -288,7 +288,45 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
             return;
         }
+        if (!areGeniaNotificationsEnabled()) {
+            if (wakeStatus != null) wakeStatus.setText("Le notifiche di Genia sono disattivate. Attivale nelle impostazioni e poi ripremi il pulsante.");
+            openGeniaNotificationSettings();
+            return;
+        }
         startWakeWordService();
+    }
+
+    private boolean areGeniaNotificationsEnabled() {
+        android.app.NotificationManager manager = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (manager == null || !manager.areNotificationsEnabled()) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            android.app.NotificationChannel channel = manager.getNotificationChannel("genia_wake_word");
+            return channel == null || channel.getImportance() != android.app.NotificationManager.IMPORTANCE_NONE;
+        }
+        return true;
+    }
+
+    private void openGeniaNotificationSettings() {
+        try {
+            Intent settings;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                settings = new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS);
+                settings.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                settings.putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, "genia_wake_word");
+            } else if (Build.VERSION.SDK_INT >= 26) {
+                settings = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                settings.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+            } else {
+                settings = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName()));
+            }
+            startActivity(settings);
+        } catch (Exception error) {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception ignored) { }
+        }
     }
 
     private void toggleWakeWord() {
@@ -404,9 +442,10 @@ public class MainActivity extends Activity {
         } else if (requestCode == REQUEST_NOTIFICATIONS) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED
                     && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && !voiceOnOpen) {
-                startWakeWordService();
-            } else if (wakeStatus != null) {
-                wakeStatus.setText("Per tenere Genia in ascolto in standby, consenti anche le notifiche.");
+                ensureWakeWordPermissionAndStart();
+            } else {
+                if (wakeStatus != null) wakeStatus.setText("Android non ha autorizzato le notifiche. Apri le impostazioni di Genia, attiva le notifiche e poi riprova.");
+                openGeniaNotificationSettings();
             }
         }
     }
