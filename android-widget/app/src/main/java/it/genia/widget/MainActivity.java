@@ -23,6 +23,7 @@ import android.graphics.Typeface;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.ImageView;
+import android.widget.Button;
 import android.graphics.drawable.Drawable;
 
 import androidx.browser.customtabs.CustomTabsIntent;
@@ -34,6 +35,8 @@ public class MainActivity extends Activity {
     private ProgressBar progress;
     private boolean voiceOnOpen = false;
     private boolean pageReady = false;
+    private boolean wakeEnabled = false;
+    private Button wakeButton;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -43,6 +46,7 @@ public class MainActivity extends Activity {
         handleLaunchIntent(getIntent());
         if (state == null) webView.loadUrl(APP_URL);
         else webView.restoreState(state);
+        ensureWakeWordPermissionAndStart();
     }
 
     private void buildScreen() {
@@ -92,6 +96,13 @@ public class MainActivity extends Activity {
             }
         });
         root.addView(webView, new FrameLayout.LayoutParams(-1,-1));
+        wakeButton = new Button(this);
+        wakeButton.setText("🎙 Ciao Genia: attivo");
+        wakeButton.setTextSize(12);
+        wakeButton.setOnClickListener(v -> toggleWakeWord());
+        FrameLayout.LayoutParams wp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+        wp.setMargins(0, 0, dp(16), dp(20));
+        root.addView(wakeButton, wp);
 
         LinearLayout loading = new LinearLayout(this);
         loading.setOrientation(LinearLayout.VERTICAL);
@@ -148,6 +159,30 @@ public class MainActivity extends Activity {
     private void exchangeNativeAuthCode(String code) {
         String safe = org.json.JSONObject.quote(code);
         webView.evaluateJavascript("(async()=>{try{if(window.geniaHandleNativeAuthCallback){await window.geniaHandleNativeAuthCallback(" + safe + ");}else{window.__geniaPendingAuthCode=" + safe + ";}}catch(e){console.error('Genia OAuth callback',e);}})();", null);
+    }
+
+    private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
+
+    private void ensureWakeWordPermissionAndStart() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startWakeWordService();
+        else if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
+    }
+
+    private void toggleWakeWord() {
+        if (wakeEnabled) {
+            stopService(new Intent(this, WakeWordService.class));
+            wakeEnabled = false;
+            wakeButton.setText("🎙 Attiva «Ciao Genia»");
+        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startWakeWordService();
+        } else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
+    }
+
+    private void startWakeWordService() {
+        Intent i = new Intent(this, WakeWordService.class).setAction(WakeWordService.ACTION_START);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i); else startService(i);
+        wakeEnabled = true;
+        if (wakeButton != null) wakeButton.setText("🎙 Ciao Genia: attivo");
     }
 
     private void handleLaunchIntent(Intent intent) {
@@ -213,7 +248,7 @@ public class MainActivity extends Activity {
             });
         }
         @android.webkit.JavascriptInterface public void stopWakeWord() {
-            runOnUiThread(() -> stopService(new Intent(MainActivity.this, WakeWordService.class)));
+            runOnUiThread(() -> { stopService(new Intent(MainActivity.this, WakeWordService.class)); wakeEnabled = false; if (wakeButton != null) wakeButton.setText("🎙 Attiva «Ciao Genia»"); });
         }
         @android.webkit.JavascriptInterface public void openExternal(String url) {
             runOnUiThread(() -> {
