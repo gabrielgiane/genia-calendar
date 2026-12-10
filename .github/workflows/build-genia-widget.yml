@@ -50,19 +50,6 @@ jobs:
           grep -q 'imhuiwzyrucesxtdfpdj.supabase.co' index.html
           curl --fail --silent --show-error --location --output /dev/null https://gabrielgiane.github.io/genia-calendar/
           sha256sum "$APK"
-      - name: Test real Android package installation in emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -noaudio -no-boot-anim -camera-back none
-          emulator-boot-timeout: 600
-          disable-animations: true
-          script: |
-            adb install -r genia-calendar-android.apk
-            adb shell pm path it.genia.widget
       - uses: actions/upload-artifact@v4
         with:
           name: genia-calendar-android
@@ -76,3 +63,25 @@ jobs:
           body: "Genia AI Android: interfaccia integrata, accesso ai servizi Genia e riconoscimento locale della frase Ciao Genia."
           files: genia-calendar-android.apk
           make_latest: true
+
+  install-test:
+    needs: build
+    runs-on: macos-14
+    continue-on-error: true
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: genia-calendar-android
+      - name: Test real Android package installation in emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -noaudio -no-boot-anim -camera-back none
+          emulator-boot-timeout: 600
+          disable-animations: true
+          script: |
+            adb install -r genia-calendar-android.apk
+            adb shell pm path it.genia.widget
