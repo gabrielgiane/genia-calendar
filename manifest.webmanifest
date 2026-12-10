@@ -1,13 +1,13 @@
 {
-  "name": "Genia Calendar",
-  "short_name": "Genia",
+  "name": "Genia AI",
+  "short_name": "Genia AI",
   "lang": "it-IT",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0b1120",
   "theme_color": "#17243b",
-  "description": "Genia Calendar: organizza, pianifica, vivi meglio.",
+  "description": "Genia AI: il tuo assistente personale.",
   "icons": [
     {
       "src": "./file_000000007e2c8210896ac2b03d372209.png",
