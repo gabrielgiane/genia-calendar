@@ -130,6 +130,8 @@ public class WakeWordService extends Service implements RecognitionListener {
 
     private Notification notification(String message) {
         Intent open = new Intent(this, MainActivity.class);
+        if (detected) open.putExtra("genia_mode", "voice");
+        open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pending = PendingIntent.getActivity(this, 4102, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
