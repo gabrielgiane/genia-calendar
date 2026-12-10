@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
         handleLaunchIntent(getIntent());
         if (state == null) webView.loadUrl(APP_URL);
         else webView.restoreState(state);
-        ensureWakeWordPermissionAndStart();
+        if (!voiceOnOpen) ensureWakeWordPermissionAndStart();
     }
 
     private void buildScreen() {
@@ -188,6 +188,7 @@ public class MainActivity extends Activity {
     private void handleLaunchIntent(Intent intent) {
         if (intent == null) return;
         voiceOnOpen = "voice".equals(intent.getStringExtra("genia_mode"));
+        if (voiceOnOpen) { stopService(new Intent(this, WakeWordService.class)); wakeEnabled = false; if (wakeButton != null) wakeButton.setText("🎙 Attiva «Ciao Genia»"); }
         if (voiceOnOpen && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
         }
@@ -216,8 +217,10 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == REQUEST_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED && voiceOnOpen && pageReady)
-            startVoiceFromPage();
+        if (requestCode == REQUEST_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            if (voiceOnOpen) { if (pageReady) startVoiceFromPage(); }
+            else startWakeWordService();
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
@@ -243,8 +246,7 @@ public class MainActivity extends Activity {
                     requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
                     return;
                 }
-                Intent i = new Intent(MainActivity.this, WakeWordService.class).setAction(WakeWordService.ACTION_START);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i); else startService(i);
+                startWakeWordService();
             });
         }
         @android.webkit.JavascriptInterface public void stopWakeWord() {
