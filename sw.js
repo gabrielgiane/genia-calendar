@@ -22,8 +22,8 @@ self.addEventListener("push", event => {
   const title = payload.title || "Genia Calendar";
   const options = {
     body: payload.body || "Hai un nuovo promemoria.",
-    icon: "./file_000000007e2c8210896ac2b03d372209.png",
-    badge: "./file_000000007e2c8210896ac2b03d372209.png",
+    icon: "./genia-ai-logo.svg",
+    badge: "./genia-ai-logo.svg",
     tag: payload.tag || "genia-notification",
     renotify: false,
     data: { url: payload.url || "./" }
