@@ -1,5 +1,11 @@
 plugins { id 'com.android.application' }
 
+def geniaKeystorePath = System.getenv('GENIA_KEYSTORE_PATH')
+def geniaStorePassword = System.getenv('GENIA_KEYSTORE_PASSWORD')
+def geniaKeyAlias = System.getenv('GENIA_KEY_ALIAS')
+def geniaKeyPassword = System.getenv('GENIA_KEY_PASSWORD')
+def hasReleaseSigning = geniaKeystorePath && geniaStorePassword && geniaKeyAlias && geniaKeyPassword
+
 android {
     namespace 'it.genia.widget'
     compileSdk 35
@@ -8,8 +14,26 @@ android {
         applicationId 'it.genia.widget'
         minSdk 26
         targetSdk 35
-        versionCode 6
-        versionName '2.2.0'
+        versionCode 7
+        versionName '2.3.0'
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(geniaKeystorePath)
+                storePassword geniaStorePassword
+                keyAlias geniaKeyAlias
+                keyPassword geniaKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (hasReleaseSigning) signingConfig signingConfigs.release
+            minifyEnabled false
+        }
     }
 
     compileOptions {
