@@ -388,6 +388,7 @@ main#appMain{min-width:0}
 
 /* Nell'app Android il link per scaricare l'APK non serve: l'app è già installata. */
 html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!important}
+ .work-hours-total{font-size:25px;font-weight:800;margin:12px 0;color:#8db4ff}.work-shift-summary .toprow{gap:8px}.work-shift-summary .toprow strong{text-align:center}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -525,6 +526,7 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
     <div class="home-tiles">
       <button class="home-tile" type="button" data-genia-section="calendar"><span class="tile-icon">▦</span><strong>Calendario</strong><small>Appuntamenti e impegni</small><span class="tile-arrow">Apri →</span></button>
       <button class="home-tile" type="button" data-genia-section="birthdays"><span class="tile-icon">🎂</span><strong>Compleanni</strong><small>Rubrica e promemoria</small><span class="tile-arrow">Apri →</span></button>
+      <button class="home-tile" type="button" data-genia-section="workshifts"><span class="tile-icon">◷</span><strong>Turni di lavoro</strong><small>Settimana, archivio e ore lavorate</small><span class="tile-arrow">Apri →</span></button>
       <div class="home-tile upcoming"><span class="tile-icon">€</span><strong>Gestione finanze</strong><small>Entrate, uscite e bilanci</small><span class="tile-status">In arrivo</span></div>
       <div class="home-tile upcoming"><span class="tile-icon">▤</span><strong>Carte fedeltà</strong><small>Le tue tessere sempre con te</small><span class="tile-status">In arrivo</span></div>
       <div class="home-tile upcoming"><span class="tile-icon">◷</span><strong>Scadenze</strong><small>Pagamenti, rinnovi e avvisi</small><span class="tile-status">In arrivo</span></div>
@@ -533,6 +535,20 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
   <section id="birthdaysWorkspace" class="feature-workspace" hidden>
     <div class="workspace-head"><button class="secondary" type="button" id="backHomeBirthdays">← Home</button><div><h2>Compleanni</h2><p>Gestisci le persone e i relativi promemoria.</p></div></div>
     <div id="birthdayWorkspaceContent"></div>
+  </section>
+  <section id="workShiftsWorkspace" class="feature-workspace" hidden>
+    <div class="workspace-head"><button class="secondary" type="button" id="backHomeWorkShifts">← Home</button><div><h2>Turni di lavoro</h2><p>La tua settimana lavorativa e il conteggio delle ore.</p></div></div>
+    <div class="subpanel work-shift-summary">
+      <div class="toprow"><button class="secondary" type="button" id="workWeekPrev">‹ Settimana</button><strong id="workWeekLabel">Questa settimana</strong><button class="secondary" type="button" id="workWeekNext">Settimana ›</button></div>
+      <div id="workWeekHours" class="work-hours-total">0 ore</div>
+      <div id="workWeekList" class="empty">Nessun turno registrato in questa settimana.</div>
+    </div>
+    <div class="subpanel" style="margin-top:14px">
+      <h3>Riepilogo mensile</h3>
+      <div class="formgrid"><div><label for="workMonthSelect">Mese</label><input id="workMonthSelect" type="month"></div><div><label>Totale ore lavorate</label><div id="workMonthHours" class="work-hours-total">0 ore</div></div></div>
+      <div id="workMonthList" class="empty">Nessun turno registrato nel mese selezionato.</div>
+    </div>
+    <p class="notice">Il conteggio considera i turni con orario di entrata e uscita; i riposi non aggiungono ore. I dati provengono dagli eventi presenti in Genia.</p>
   </section>
   <section id="calendarWorkspace" class="feature-workspace" hidden>
     <div class="workspace-head"><button class="secondary" type="button" id="backHomeCalendar">← Home</button><div><h2>Calendario</h2><p>Appuntamenti, impegni e sincronizzazione.</p></div></div>
@@ -2043,12 +2059,54 @@ if(geniaWidgetMode==='chat'||geniaWidgetMode==='voice'){
  });
 }
 
+// Registro turni: usa gli eventi già presenti, senza creare un archivio parallelo.
+let workWeekOffset=0;
+function isWorkShiftEvent(ev){
+ const title=String(ev.title||'').toLocaleLowerCase('it-IT');
+ const notes=String(ev.notes||'').toLocaleLowerCase('it-IT');
+ return !ev.isHoliday && ev.calendarId!=='birthdays' && (
+  notes.includes('turno aggiunto tramite selezione turni') ||
+  /turno|lavoro|riposo|servizio/.test(title) ||
+  /turno|turni di lavoro|orario di lavoro/.test(notes) ||
+  ev.calendarId==='work'
+ );
+}
+function workShiftMinutes(ev){
+ if(ev.allDay||/^riposo$/i.test(String(ev.title||'').trim()))return 0;
+ return eventDuration(ev);
+}
+function formatWorkHours(minutes){
+ const h=Math.floor(minutes/60),m=minutes%60;
+ return h+' h'+(m?' '+m+' min':'');
+}
+function renderWorkShiftWorkspace(){
+ const all=events.filter(isWorkShiftEvent).sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'').localeCompare(b.time||''));
+ const mondayOf=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
+ const weekStart=mondayOf(new Date());weekStart.setDate(weekStart.getDate()+workWeekOffset*7);
+ const weekEnd=new Date(weekStart);weekEnd.setDate(weekEnd.getDate()+6);
+ const startKey=iso(weekStart),endKey=iso(weekEnd);
+ const weekly=all.filter(e=>e.date>=startKey&&e.date<=endKey);
+ $('workWeekLabel').textContent=weekStart.toLocaleDateString('it-IT',{day:'2-digit',month:'short'})+' – '+weekEnd.toLocaleDateString('it-IT',{day:'2-digit',month:'long',year:'numeric'});
+ $('workWeekHours').textContent=formatWorkHours(weekly.reduce((n,e)=>n+workShiftMinutes(e),0));
+ $('workWeekList').innerHTML=weekly.length?weekly.map(e=>'<div class="eventrow"><div><b>'+esc(new Date(e.date+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'}))+' · '+esc(e.title)+'</b><span class="muted">'+(e.allDay?'Riposo / tutto il giorno':esc((e.time||'')+' – '+eventEndTime(e)))+'</span></div><strong>'+ (workShiftMinutes(e)?formatWorkHours(workShiftMinutes(e)):'—')+'</strong></div>').join(''):'<div class="empty">Nessun turno registrato in questa settimana.</div>';
+ const monthInput=$('workMonthSelect');
+ if(monthInput&&!monthInput.value){const d=new Date();monthInput.value=iso(new Date(d.getFullYear(),d.getMonth(),1)).slice(0,7);}
+ const month=monthInput?.value||iso(new Date()).slice(0,7);
+ const monthly=all.filter(e=>e.date.startsWith(month));
+ $('workMonthHours').textContent=formatWorkHours(monthly.reduce((n,e)=>n+workShiftMinutes(e),0));
+ $('workMonthList').innerHTML=monthly.length?monthly.map(e=>'<div class="eventrow"><div><b>'+esc(new Date(e.date+'T12:00:00').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'}))+' · '+esc(e.title)+'</b><span class="muted">'+(e.allDay?'Riposo':esc((e.time||'')+' – '+eventEndTime(e)))+'</span></div><strong>'+(workShiftMinutes(e)?formatWorkHours(workShiftMinutes(e)):'—')+'</strong></div>').join(''):'<div class="empty">Nessun turno registrato nel mese selezionato.</div>';
+}
+document.getElementById('workWeekPrev')?.addEventListener('click',()=>{workWeekOffset--;renderWorkShiftWorkspace()});
+document.getElementById('workWeekNext')?.addEventListener('click',()=>{workWeekOffset++;renderWorkShiftWorkspace()});
+document.getElementById('workMonthSelect')?.addEventListener('change',renderWorkShiftWorkspace);
+
 // Navigazione della nuova schermata iniziale. I moduli esistenti vengono riutilizzati,
 // senza duplicare o azzerare i dati già salvati.
 (function(){
  const home=document.getElementById('homeDashboard');
  const calendar=document.getElementById('calendarWorkspace');
  const birthdays=document.getElementById('birthdaysWorkspace');
+ const workShifts=document.getElementById('workShiftsWorkspace');
  const birthdayTools=document.querySelector('.birthday-tools');
  const birthdayHost=document.getElementById('birthdayWorkspaceContent');
  if(birthdayTools&&birthdayHost)birthdayHost.appendChild(birthdayTools);
@@ -2056,16 +2114,19 @@ if(geniaWidgetMode==='chat'||geniaWidgetMode==='voice'){
   home.hidden=view!=='home';
   calendar.hidden=view!=='calendar';
   birthdays.hidden=view!=='birthdays';
+  workShifts.hidden=view!=='workshifts';
+  if(view==='workshifts')renderWorkShiftWorkspace();
   window.scrollTo({top:0,behavior:'smooth'});
  }
  document.querySelectorAll('[data-genia-section]').forEach(button=>{
   button.addEventListener('click',()=>{
    const section=button.getAttribute('data-genia-section');
-   show(section==='calendar'?'calendar':'birthdays');
+   show(section==='calendar'?'calendar':section==='workshifts'?'workshifts':'birthdays');
   });
  });
  document.getElementById('backHomeCalendar')?.addEventListener('click',()=>show('home'));
  document.getElementById('backHomeBirthdays')?.addEventListener('click',()=>show('home'));
+ document.getElementById('backHomeWorkShifts')?.addEventListener('click',()=>show('home'));
 })();
 </script>
 <script>
