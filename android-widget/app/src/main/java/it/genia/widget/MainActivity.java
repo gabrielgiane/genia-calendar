@@ -36,6 +36,8 @@ import androidx.browser.customtabs.CustomTabsIntent;
 public class MainActivity extends Activity {
     private static final int REQUEST_AUDIO = 701;
     private static final int REQUEST_NOTIFICATIONS = 702;
+    private static final int REQUEST_APP_NOTIFICATIONS = 703;
+    private String pendingNativeEventId;
     private static final String APP_URL = "https://gabrielgiane.github.io/genia-calendar/";
     private WebView webView;
     private ProgressBar progress;
@@ -55,6 +57,8 @@ public class MainActivity extends Activity {
         buildScreen();
         handleDeepLinkIntent(getIntent());
         handleLaunchIntent(getIntent());
+        String initialEventId = getIntent() == null ? null : getIntent().getStringExtra("genia_open_event_id");
+        if (initialEventId != null) openNativeEvent(initialEventId);
         if (state == null) webView.loadUrl(APP_URL);
         else webView.restoreState(state);
 
@@ -88,6 +92,7 @@ public class MainActivity extends Activity {
                 pageReady = true;
                 if (pendingAuthCode != null) { String code = pendingAuthCode; pendingAuthCode = null; exchangeNativeAuthCode(code); }
                 if (voiceOnOpen) startVoiceFromPage();
+                if (pendingNativeEventId != null) { String eventId = pendingNativeEventId; pendingNativeEventId = null; openNativeEvent(eventId); }
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
@@ -362,6 +367,12 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void openNativeEvent(String eventId) {
+        String safe = org.json.JSONObject.quote(eventId);
+        if (pageReady && webView != null) webView.evaluateJavascript("if(window.geniaOpenNativeEvent)window.geniaOpenNativeEvent(" + safe + ");", null);
+        else pendingNativeEventId = eventId;
+    }
+
     private void startNativeSpeechInput() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
@@ -436,6 +447,8 @@ public class MainActivity extends Activity {
             return;
         }
         handleLaunchIntent(intent);
+        String eventId = intent.getStringExtra("genia_open_event_id");
+        if (eventId != null) openNativeEvent(eventId);
         if (pageReady && voiceOnOpen) startVoiceFromPage();
     }
 
@@ -444,6 +457,9 @@ public class MainActivity extends Activity {
         if (requestCode == REQUEST_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
             if (voiceOnOpen) { if (pageReady) startVoiceFromPage(); }
             else { ensureWakeWordPermissionAndStart(); if (wakeStatus != null) wakeStatus.setText("Permesso microfono concesso. Avvio dell’ascolto…"); }
+        } else if (requestCode == REQUEST_APP_NOTIFICATIONS) {
+            boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            if (webView != null) webView.evaluateJavascript("if(window.geniaNativeNotificationPermission)window.geniaNativeNotificationPermission(" + granted + ");", null);
         } else if (requestCode == REQUEST_NOTIFICATIONS) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED
                     && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && !voiceOnOpen) {
@@ -485,6 +501,21 @@ public class MainActivity extends Activity {
         }
         @android.webkit.JavascriptInterface public void stopWakeWord() {
             runOnUiThread(() -> { stopService(new Intent(MainActivity.this, WakeWordService.class)); wakeEnabled = false; if (wakeButton != null) wakeButton.setText("🎙 Impostazioni voce"); if (wakeStatus != null) wakeStatus.setText("Ascolto disattivato"); });
+        }
+        @android.webkit.JavascriptInterface public void requestNotificationPermission() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_APP_NOTIFICATIONS);
+                } else if (webView != null) {
+                    webView.evaluateJavascript("if(window.geniaNativeNotificationPermission)window.geniaNativeNotificationPermission(true);", null);
+                }
+            });
+        }
+        @android.webkit.JavascriptInterface public void showTestNotification() {
+            runOnUiThread(() -> NativeReminderReceiver.showTestNotification(MainActivity.this));
+        }
+        @android.webkit.JavascriptInterface public void syncLocalReminders(String payload) {
+            NativeReminderScheduler.sync(MainActivity.this, payload);
         }
         @android.webkit.JavascriptInterface public void startSpeechInput() {
             runOnUiThread(() -> startNativeSpeechInput());

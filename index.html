@@ -657,6 +657,7 @@ async function pullCloudEvents(){
  }
  events=dedupeLocalEvents(events,remoteIds);
  localStorage.setItem('genia_events',JSON.stringify(events));
+ syncNativeReminders();
  render();
 }
 let googleSyncBusy=false;
@@ -1033,16 +1034,30 @@ if(supabaseClient){
 
 
 function iso(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+function syncNativeReminders(){
+ if(!window.GeniaNative||typeof window.GeniaNative.syncLocalReminders!=='function')return;
+ const enabled=notificationPreferences.event_notifications_enabled!==false;
+ const reminders=enabled?events.filter(e=>!e.allDay&&Array.isArray(e.reminderOffsets)&&e.reminderOffsets.length).map(e=>{
+  const calendar=calendars.find(c=>c.id===e.calendarId);
+  const key=calendar?.cloudId||calendar?.id||e.calendarId;
+  if(calendarNotificationSettings[key]===false||calendarNotificationSettings[e.calendarId]===false)return null;
+  const startsAt=new Date(e.date+'T'+(e.time||'00:00')+':00').getTime();
+  if(!Number.isFinite(startsAt))return null;
+  return {id:String(e.cloudId||e.id),title:String(e.title||'Appuntamento'),startsAt,offsets:e.reminderOffsets.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<=40320)};
+ }).filter(Boolean):[];
+ try{window.GeniaNative.syncLocalReminders(JSON.stringify(reminders));}catch(err){console.warn('Genia: sincronizzazione promemoria Android',err);}
+}
 function save(eventIds=null){
  events=dedupeLocalEvents(events);
  try{
   localStorage.setItem('genia_calendars',JSON.stringify(calendars));
   localStorage.setItem('genia_events',JSON.stringify(events));
+  syncNativeReminders();
  }catch(err){console.error('Genia: salvataggio locale non disponibile',err);alert('Il browser non permette di salvare i dati su questo dispositivo. Prova ad aprire Genia con Chrome.')}
  if(currentUser&&(!Array.isArray(eventIds)||eventIds.length))syncLocalToCloud(eventIds);
 }
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function showEventSavedToast(ev,isEdit=false){const old=document.getElementById('eventSavedToast');if(old)old.remove();const cal=calendars.find(c=>c.id===ev.calendarId);const date=new Date(ev.date+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});const time=ev.allDay?'Tutto il giorno':(ev.time+' – '+eventEndTime(ev));const reminders=(ev.reminderOffsets||[]).map(n=>n===1440?'1 giorno prima':n===60?'1 ora prima':n+' minuti prima').join(', ')||'Nessun promemoria';const backdrop=document.createElement('div');backdrop.className='event-summary-backdrop';backdrop.id='eventSavedToast';backdrop.innerHTML='<section class="event-summary-card" role="dialog" aria-modal="true" aria-labelledby="eventSummaryHeading"><div class="event-summary-head"><h3 id="eventSummaryHeading">✓ '+(isEdit?'Appuntamento aggiornato':'Appuntamento aggiunto')+'</h3><button type="button" class="event-summary-close" aria-label="Chiudi">×</button></div><div class="event-summary-title">'+esc(ev.title)+'</div><div class="event-summary-line">📅 '+esc(date)+'</div><div class="event-summary-line">🕒 '+esc(time)+'</div><div class="event-summary-line">🗓️ '+esc(cal?.name||'Calendario')+'</div><div class="event-summary-line">🔔 Promemoria: '+esc(reminders)+'</div>'+(ev.notes?'<div class="event-summary-notes">'+esc(ev.notes)+'</div>':'')+'<div class="form-actions"><button type="button" class="secondary" data-summary-close>Va bene</button></div></section>';document.body.appendChild(backdrop);const close=()=>backdrop.remove();backdrop.querySelector('.event-summary-close').addEventListener('click',close);backdrop.querySelector('[data-summary-close]').addEventListener('click',close);backdrop.addEventListener('click',e=>{if(e.target===backdrop)close()});const onKey=e=>{if(e.key==='Escape'){close();document.removeEventListener('keydown',onKey)}};document.addEventListener('keydown',onKey);backdrop.querySelector('[data-summary-close]').focus();}
+function showEventSavedToast(ev,isEdit=false){const old=document.getElementById('eventSavedToast');if(old)old.remove();const cal=calendars.find(c=>c.id===ev.calendarId);const date=new Date(ev.date+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});const time=ev.allDay?'Tutto il giorno':(ev.time+' – '+eventEndTime(ev));const reminders=(ev.reminderOffsets||[]).map(n=>n===1440?'1 giorno prima':n===60?'1 ora prima':n+' minuti prima').join(', ')||'Nessun promemoria';const backdrop=document.createElement('div');backdrop.className='event-summary-backdrop';backdrop.id='eventSavedToast';backdrop.innerHTML='<section class="event-summary-card" role="dialog" aria-modal="true" aria-labelledby="eventSummaryHeading"><div class="event-summary-head"><h3 id="eventSummaryHeading">✓ '+(isEdit==='reminder'?'Promemoria appuntamento':isEdit?'Appuntamento aggiornato':'Appuntamento aggiunto')+'</h3><button type="button" class="event-summary-close" aria-label="Chiudi">×</button></div><div class="event-summary-title">'+esc(ev.title)+'</div><div class="event-summary-line">📅 '+esc(date)+'</div><div class="event-summary-line">🕒 '+esc(time)+'</div><div class="event-summary-line">🗓️ '+esc(cal?.name||'Calendario')+'</div><div class="event-summary-line">🔔 Promemoria: '+esc(reminders)+'</div>'+(ev.notes?'<div class="event-summary-notes">'+esc(ev.notes)+'</div>':'')+'<div class="form-actions"><button type="button" class="secondary" data-summary-close>Va bene</button></div></section>';document.body.appendChild(backdrop);const close=()=>backdrop.remove();backdrop.querySelector('.event-summary-close').addEventListener('click',close);backdrop.querySelector('[data-summary-close]').addEventListener('click',close);backdrop.addEventListener('click',e=>{if(e.target===backdrop)close()});const onKey=e=>{if(e.key==='Escape'){close();document.removeEventListener('keydown',onKey)}};document.addEventListener('keydown',onKey);backdrop.querySelector('[data-summary-close]').focus();}
 function isProtectedCalendar(c){return !!c&&(c.id==='holidays'||c.id==='birthdays'||['google calendar','festività','compleanni'].includes(String(c.name||'').trim().toLocaleLowerCase('it-IT')))}
 function renderCalendars(){
  $('calendarList').innerHTML=calendars.map((c,i)=>`<div class="cal calendar-item"><label class="cal-main"><input type="checkbox" data-cal="${c.id}" ${visible.has(c.id)?'checked':''}><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span></label><div class="cal-actions"><button type="button" class="ghost" data-cal-notify="${c.id}" title="${calendarNotificationSettings[c.cloudId||c.id]===false?'Attiva':'Disattiva'} notifiche">${calendarNotificationSettings[c.cloudId||c.id]===false?'🔕':'🔔'}</button><button type="button" class="ghost" data-cal-up="${c.id}" title="Sposta in alto" ${i===0?'disabled':''}>↑</button><button type="button" class="ghost" data-cal-down="${c.id}" title="Sposta in basso" ${i===calendars.length-1?'disabled':''}>↓</button><button type="button" class="ghost" data-cal-edit="${c.id}" title="Modifica nome e colore" ${isProtectedCalendar(c)?'disabled':''}>✎</button><button type="button" class="ghost" data-cal-delete="${c.id}" title="Elimina calendario ${esc(c.name)}" aria-label="Elimina calendario ${esc(c.name)}" ${isProtectedCalendar(c)?'disabled':''}>×</button></div></div>`).join('');
@@ -1187,6 +1202,7 @@ async function loadNotificationSettings(){
   if(calSettingsError)throw calSettingsError;
   calendarNotificationSettings={};(calSettings||[]).forEach(x=>calendarNotificationSettings[x.calendar_key]=x.enabled);
   renderCalendars();
+  syncNativeReminders();
   await refreshPushStatus();
  }catch(err){console.error('Genia: impostazioni notifiche',err);$('notificationStatus').textContent='Impossibile caricare le impostazioni notifiche.';}
 }
@@ -1196,6 +1212,7 @@ async function saveNotificationPreferences(){
  notificationPreferences={...notificationPreferences,event_notifications_enabled:$('eventNotificationsEnabled').checked,birthday_notifications_enabled:$('birthdayNotificationsEnabled').checked,daily_summary_enabled:$('dailySummaryEnabled').checked,daily_summary_time:$('dailySummaryTime').value||'08:00',daily_summary_days:days};
  const {error}=await supabaseClient.from('user_notification_preferences').upsert({user_id:currentUser.id,event_notifications_enabled:notificationPreferences.event_notifications_enabled,birthday_notifications_enabled:notificationPreferences.birthday_notifications_enabled,daily_summary_enabled:notificationPreferences.daily_summary_enabled,daily_summary_time:notificationPreferences.daily_summary_time,daily_summary_days:notificationPreferences.daily_summary_days},{onConflict:'user_id'});
  if(error){console.error('Genia: salvataggio preferenze',error);$('notificationStatus').textContent='Non è stato possibile salvare le preferenze.';}
+ syncNativeReminders();
 }
 async function toggleCalendarNotifications(id){
  const calendar=calendars.find(x=>x.id===id);if(!calendar)return;
@@ -1205,6 +1222,7 @@ async function toggleCalendarNotifications(id){
   const {error}=await supabaseClient.from('calendar_notification_settings').upsert({user_id:currentUser.id,calendar_key:key,enabled:next},{onConflict:'user_id,calendar_key'});
   if(error){calendarNotificationSettings[key]=!next;renderCalendars();alert('Non è stato possibile salvare le notifiche del calendario: '+error.message);}
  }else localStorage.setItem('genia_calendar_notification_settings',JSON.stringify(calendarNotificationSettings));
+ syncNativeReminders();
 }
 function urlBase64ToUint8Array(value){
  const padding='='.repeat((4-value.length%4)%4),base64=(value+padding).replace(/-/g,'+').replace(/_/g,'/');
@@ -1212,6 +1230,7 @@ function urlBase64ToUint8Array(value){
 }
 async function refreshPushStatus(){
  const btn=$('enableNotifications'),testBtn=$('testNotificationButton');if(!btn)return;
+ if(window.GeniaNative){btn.disabled=false;btn.textContent='Attiva notifiche Android';if(testBtn)testBtn.disabled=false;$('notificationStatus').textContent='Genia usa notifiche Android native: gli avvisi programmati non dipendono dal browser.';syncNativeReminders();return;}
  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){btn.disabled=true;if(testBtn)testBtn.disabled=true;$('notificationStatus').textContent='Questo browser non supporta le notifiche push.';return;}
  if(!currentUser){btn.disabled=true;if(testBtn)testBtn.disabled=true;$('notificationStatus').textContent='Accedi a Genia per attivare le notifiche.';return;}
  try{
@@ -1236,6 +1255,7 @@ async function getGeniaNotificationSession(){
  return session;
 }
 async function enablePushNotifications(){
+ if(window.GeniaNative){window.GeniaNative.requestNotificationPermission();$('notificationStatus').textContent='Richiesta del permesso notifiche Android…';return;}
  if(!currentUser||!supabaseClient){alert('Per attivare le notifiche devi accedere con il tuo account Genia.');return;}
  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){alert('Le notifiche push non sono supportate da questo browser.');return;}
  const btn=$('enableNotifications');btn.disabled=true;btn.textContent='Attendere…';
@@ -1261,7 +1281,9 @@ async function enablePushNotifications(){
  finally{await refreshPushStatus();btn.disabled=false;}
 }
 async function sendGeniaTestNotification(){
- const btn=$('testNotificationButton');if(!currentUser||!supabaseClient)return;
+ const btn=$('testNotificationButton');
+ if(window.GeniaNative){window.GeniaNative.showTestNotification();$('notificationStatus').textContent='Notifica di prova inviata al sistema Android.';return;}
+ if(!currentUser||!supabaseClient)return;
  btn.disabled=true;btn.textContent='Invio…';
  try{
   const session=await getGeniaNotificationSession();
@@ -1678,6 +1700,16 @@ window.geniaStartNativeVoiceSession=function(){
  geniaAIVoiceEnabled=true;geniaAIVoiceConversation=true;geniaAIVoiceSessionHasExchange=false;
  try{localStorage.setItem('genia_ai_voice_enabled','true')}catch{}
  updateGeniaAIVoiceButton();startGeniaAIListening();
+};
+window.geniaNativeNotificationPermission=function(granted){
+ const status=$('notificationStatus');
+ if(status)status.textContent=granted?'Permesso notifiche Android attivo. Gli appuntamenti con promemoria verranno programmati sul telefono.':'Permesso notifiche negato. Attivalo nelle impostazioni Android di Genia.';
+ if(granted)syncNativeReminders();
+};
+window.geniaOpenNativeEvent=function(eventId){
+ const ev=events.find(e=>String(e.cloudId||e.id)===String(eventId));
+ if(!ev)return;
+ selected=ev.date;view=new Date(ev.date+'T12:00:00');render();showEventSavedToast(ev,'reminder');
 };
 window.geniaNativeVoiceStatus=function(message){
  const status=$('geniaAIStatus');if(status)status.textContent=String(message||'');

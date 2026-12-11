@@ -10,6 +10,9 @@ import android.media.AudioManager;
 import android.media.ToneGenerator;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import org.vosk.LibVosk;
@@ -33,12 +36,21 @@ public class WakeWordService extends Service implements RecognitionListener {
     private SpeechService speechService;
     private boolean detected = false;
     private boolean loading = false;
+    private int retryCount = 0;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private PowerManager.WakeLock cpuWakeLock;
 
     @Override public void onCreate() {
         super.onCreate();
         createChannel();
         startForeground(NOTIFICATION_ID, notification("In ascolto di «Ciao Genia»"));
         LibVosk.setLogLevel(LogLevel.WARNINGS);
+        PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
+        if (power != null) {
+            cpuWakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GeniaAI:WakeWord");
+            cpuWakeLock.setReferenceCounted(false);
+            cpuWakeLock.acquire();
+        }
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -62,7 +74,7 @@ public class WakeWordService extends Service implements RecognitionListener {
                         stopSelf();
                     });
         }
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
 
     private void startRecognition() {
@@ -71,6 +83,7 @@ public class WakeWordService extends Service implements RecognitionListener {
             Recognizer recognizer = new Recognizer(model, 16000.0f, "[\"ciao genia\"]");
             speechService = new SpeechService(recognizer, 16000.0f);
             speechService.startListening(this);
+            retryCount = 0;
             updateNotification("In ascolto di «Ciao Genia»");
         } catch (Exception error) {
             Log.e(TAG, "Avvio riconoscimento non riuscito", error);
@@ -110,12 +123,25 @@ public class WakeWordService extends Service implements RecognitionListener {
     @Override public void onFinalResult(String hypothesis) { onPossibleWake(hypothesis); }
     @Override public void onError(Exception error) {
         Log.e(TAG, "Errore riconoscimento vocale", error);
-        if (!detected) updateNotification("Ascolto interrotto. Riapri Genia per riprovare.");
+        if (!detected) {
+            updateNotification("Ascolto in ripristino…");
+            releaseSpeechService();
+            if (retryCount++ < 5) handler.postDelayed(this::startRecognition, 1800);
+            else { updateNotification("Ascolto interrotto. Apri Genia e riattivalo."); stopSelf(); }
+        }
     }
     @Override public void onTimeout() {
-        if (!detected && speechService != null) {
+        if (!detected) {
+            releaseSpeechService();
+            handler.postDelayed(this::startRecognition, 350);
+        }
+    }
+
+    private void releaseSpeechService() {
+        if (speechService != null) {
+            try { speechService.stop(); } catch (Exception ignored) { }
+            try { speechService.shutdown(); } catch (Exception ignored) { }
             speechService = null;
-            startRecognition();
         }
     }
 
@@ -151,11 +177,9 @@ public class WakeWordService extends Service implements RecognitionListener {
     }
 
     @Override public void onDestroy() {
-        if (speechService != null) {
-            speechService.stop();
-            speechService.shutdown();
-            speechService = null;
-        }
+        handler.removeCallbacksAndMessages(null);
+        releaseSpeechService();
+        if (cpuWakeLock != null && cpuWakeLock.isHeld()) cpuWakeLock.release();
         if (model != null) {
             model.close();
             model = null;
