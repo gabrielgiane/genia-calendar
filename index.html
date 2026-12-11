@@ -2062,12 +2062,14 @@ if(geniaWidgetMode==='chat'||geniaWidgetMode==='voice'){
 // Registro turni: usa gli eventi già presenti, senza creare un archivio parallelo.
 let workWeekOffset=0;
 function isWorkShiftEvent(ev){
- const title=String(ev.title||'').toLocaleLowerCase('it-IT');
+ const title=String(ev.title||'').toLocaleLowerCase('it-IT').trim();
  const notes=String(ev.notes||'').toLocaleLowerCase('it-IT');
+ // Conta soltanto turni riconoscibili: evita di sommare appuntamenti generici
+ // come colloqui di lavoro, riunioni o servizi prenotati.
  return !ev.isHoliday && ev.calendarId!=='birthdays' && (
   notes.includes('turno aggiunto tramite selezione turni') ||
-  /turno|lavoro|riposo|servizio/.test(title) ||
-  /turno|turni di lavoro|orario di lavoro/.test(notes) ||
+  notes.includes('turno di lavoro importato da genia') ||
+  /^(turno|riposo)(?:\\b|\\s)/.test(title) ||
   ev.calendarId==='work'
  );
 }
