@@ -8,6 +8,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.speech.RecognizerIntent;
 import android.speech.RecognitionListener;
 import android.view.View;
@@ -33,6 +35,8 @@ import android.widget.ScrollView;
 
 import androidx.browser.customtabs.CustomTabsIntent;
 
+import java.util.Locale;
+
 public class MainActivity extends Activity {
     private static final int REQUEST_AUDIO = 701;
     private static final int REQUEST_NOTIFICATIONS = 702;
@@ -48,12 +52,32 @@ public class MainActivity extends Activity {
     private LinearLayout setupPanel;
     private TextView wakeStatus;
     private SpeechRecognizer speechRecognizer;
+    private TextToSpeech textToSpeech;
+    private boolean textToSpeechReady = false;
     private String pendingAuthCode;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.rgb(8,19,41));
         getWindow().setNavigationBarColor(Color.rgb(8,19,41));
+        textToSpeech = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                int language = textToSpeech.setLanguage(Locale.ITALY);
+                textToSpeechReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED;
+                if (textToSpeechReady) {
+                    textToSpeech.setSpeechRate(1.0f);
+                    textToSpeech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                        @Override public void onStart(String utteranceId) { }
+                        @Override public void onDone(String utteranceId) {
+                            runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript("if(window.geniaNativeSpeechFinished)window.geniaNativeSpeechFinished(true);", null); });
+                        }
+                        @Override public void onError(String utteranceId) {
+                            runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript("if(window.geniaNativeSpeechFinished)window.geniaNativeSpeechFinished(false);", null); });
+                        }
+                    });
+                }
+            }
+        });
         buildScreen();
         handleDeepLinkIntent(getIntent());
         handleLaunchIntent(getIntent());
@@ -473,6 +497,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         stopNativeSpeechInput();
+        if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); textToSpeech = null; }
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
@@ -516,6 +541,18 @@ public class MainActivity extends Activity {
         }
         @android.webkit.JavascriptInterface public void syncLocalReminders(String payload) {
             NativeReminderScheduler.sync(MainActivity.this, payload);
+        }
+        @android.webkit.JavascriptInterface public void speakText(String text) {
+            runOnUiThread(() -> {
+                if (textToSpeech == null || !textToSpeechReady || text == null || text.trim().isEmpty()) {
+                    if (webView != null) webView.evaluateJavascript("if(window.geniaNativeSpeechFinished)window.geniaNativeSpeechFinished(false);", null);
+                    return;
+                }
+                textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "genia_reply_" + System.currentTimeMillis());
+            });
+        }
+        @android.webkit.JavascriptInterface public void stopSpeechOutput() {
+            runOnUiThread(() -> { if (textToSpeech != null) textToSpeech.stop(); });
         }
         @android.webkit.JavascriptInterface public void startSpeechInput() {
             runOnUiThread(() -> startNativeSpeechInput());
