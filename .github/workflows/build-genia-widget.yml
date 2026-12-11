@@ -69,6 +69,8 @@ jobs:
   install-test:
     needs: build
     runs-on: ubuntu-latest
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - uses: actions/download-artifact@v4
         with:
