@@ -43,6 +43,8 @@ jobs:
           "$BUILD_TOOLS/aapt" dump badging "$APK" | tee /tmp/genia-badging.txt
           grep -q "package: name='it.genia.widget'" /tmp/genia-badging.txt
           grep -q "application-label:'Genia AI'" /tmp/genia-badging.txt
+          grep -q 'android:roundIcon="@drawable/genia_logo"' android-widget/app/src/main/AndroidManifest.xml
+          test -s android-widget/app/src/main/res/drawable-nodpi/genia_logo.jpg
           grep -q 'android:scheme="it.genia.widget"' android-widget/app/src/main/AndroidManifest.xml
           grep -q 'android:host="auth-callback"' android-widget/app/src/main/AndroidManifest.xml
           grep -q 'it.genia.widget://auth-callback' index.html
