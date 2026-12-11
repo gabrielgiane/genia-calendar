@@ -100,6 +100,14 @@ main#appMain{display:block !important}
 .side-drawer.open{transform:translateX(0)}
 .drawer-backdrop{position:fixed;inset:0;z-index:2050;background:#030916aa;display:none}
 .drawer-backdrop.open{display:block}
+.drawer-navigation h3,.drawer-integrations h3{margin:0 0 8px;font-size:16px}
+.drawer-navigation .addcal,.drawer-integrations .addcal{margin-top:6px;text-align:left}
+.drawer-navigation{display:grid;gap:5px}
+.drawer-navigation button{display:flex;align-items:center;gap:9px}
+.side-drawer section{scroll-margin-top:12px}
+.side-drawer h2,.side-drawer h3{letter-spacing:.1px}
+.side-drawer .drawer-divider{margin:15px 0}
+@media(max-width:600px){.side-drawer{width:min(390px,92vw);padding:16px 14px}.drawer-navigation button,.drawer-integrations button{min-height:44px}}
 .drawer-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .drawer-head h2{margin:0}
 .drawer-head button{font-size:23px;min-width:42px}
@@ -431,6 +439,14 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
 <aside class="panel side-drawer" id="sideDrawer">
   <div class="drawer-head"><h2>Menu e calendari</h2><button class="secondary" type="button" id="drawerClose" aria-label="Chiudi menu">×</button></div>
   <div class="drawer-divider"></div>
+  <section class="drawer-navigation" aria-label="Navigazione principale">
+    <h3>Vai a</h3>
+    <button class="secondary addcal" type="button" data-genia-section="home">⌂ Schermata iniziale</button>
+    <button class="secondary addcal" type="button" data-genia-section="calendar">▦ Calendario</button>
+    <button class="secondary addcal" type="button" data-genia-section="workshifts">◷ Turni di lavoro</button>
+    <button class="secondary addcal" type="button" data-genia-section="birthdays">🎂 Compleanni</button>
+  </section>
+  <div class="drawer-divider"></div>
   <h2>I tuoi calendari</h2>
   <div class="cal-list" id="calendarList"></div>
   <button class="secondary addcal" id="addCalendar">＋ Aggiungi calendario</button>
@@ -452,9 +468,9 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
       <label><input type="checkbox" data-summary-day="7"> Dom</label>
     </div>
   </section>
-  <button class="secondary addcal" id="googleConnectBtn" style="margin-top:9px">Collega Google Calendar</button>
+  <div class="drawer-divider"></div>\n  <section class="drawer-integrations" aria-label="Collegamenti esterni"><h3>Collegamenti</h3><p class="muted">Gestisci il collegamento con il tuo calendario Google.</p>\n  <button class="secondary addcal" id="googleConnectBtn" style="margin-top:9px">Collega Google Calendar</button>
   <button class="secondary addcal" id="googleSyncBtn" style="margin-top:8px">Sincronizza ora</button>
-  <div class="notice" id="googleCalendarNotice">Collega Google Calendar per sincronizzare gli appuntamenti in entrambe le direzioni.</div>
+  <div class="notice" id="googleCalendarNotice">Collega Google Calendar per sincronizzare gli appuntamenti in entrambe le direzioni.</div></section>
   <div class="drawer-divider"></div>
   <section class="work-shift-tools">
     <h3>Turni di lavoro</h3>
@@ -496,7 +512,7 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
   </section>
   <div style="height:18px"></div>
 
-  <div class="notice">Versione 1.3 · Collegamento e sincronizzazione Google Calendar.</div>
+  <div class="notice">Genia Calendar · La tua agenda personale.</div>
 </aside>
 <div class="drawer-backdrop" id="drawerBackdrop"></div>
 <section class="mainpanel">
@@ -2151,7 +2167,8 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
  document.querySelectorAll('[data-genia-section]').forEach(button=>{
   button.addEventListener('click',()=>{
    const section=button.getAttribute('data-genia-section');
-   show(section==='calendar'?'calendar':section==='workshifts'?'workshifts':'birthdays');
+   show(section==='home'?'home':section==='calendar'?'calendar':section==='workshifts'?'workshifts':'birthdays');
+   if(typeof closeDrawer==='function')closeDrawer();
   });
  });
  document.getElementById('backHomeCalendar')?.addEventListener('click',()=>show('home'));
