@@ -19,6 +19,41 @@ jobs:
       GENIA_KEY_PASSWORD: ${{ secrets.GENIA_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+      - name: Validate embedded Genia web application JavaScript
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class ScriptExtractor(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.in_script = False
+                  self.external = False
+                  self.parts = []
+                  self.scripts = []
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() == "script":
+                      self.in_script = True
+                      self.external = any(k.lower() == "src" for k, _ in attrs)
+                      self.parts = []
+              def handle_data(self, data):
+                  if self.in_script and not self.external:
+                      self.parts.append(data)
+              def handle_endtag(self, tag):
+                  if tag.lower() == "script" and self.in_script:
+                      if not self.external:
+                          self.scripts.append("".join(self.parts))
+                      self.in_script = False
+                      self.external = False
+          parser = ScriptExtractor()
+          parser.feed(Path("index.html").read_text(encoding="utf-8"))
+          if not parser.scripts:
+              raise SystemExit("Nessuno script JavaScript inline trovato.")
+          for i, script in enumerate(parser.scripts, 1):
+              Path(f"/tmp/genia-inline-{i}.js").write_text(script, encoding="utf-8")
+          print(f"Controllo sintassi di {len(parser.scripts)} script inline.")
+          PY
+          for script in /tmp/genia-inline-*.js; do node --check "$script"; done
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
