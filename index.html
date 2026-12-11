@@ -389,6 +389,13 @@ main#appMain{min-width:0}
 /* Nell'app Android il link per scaricare l'APK non serve: l'app è già installata. */
 html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!important}
  .work-hours-total{font-size:25px;font-weight:800;margin:12px 0;color:#8db4ff}.work-shift-summary .toprow{gap:8px}.work-shift-summary .toprow strong{text-align:center}
+/* Home: scorciatoie rapide, grandi e comode da usare sul telefono */
+.home-quick-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:0 0 17px}
+.home-quick-action{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:48px;padding:9px 10px;border:1px solid #35527a;border-radius:12px;background:#1a2c49;color:#eaf2ff;font-size:12px;box-shadow:0 4px 14px #0002}
+.home-quick-action span{font-size:17px;line-height:1}.home-quick-action strong{font-size:12px;line-height:1.2}
+.home-quick-action:active{transform:scale(.98);filter:brightness(1.15)}
+.home-tile:focus-visible,.home-quick-action:focus-visible{outline:2px solid #8db4ff;outline-offset:3px}
+@media(max-width:560px){.home-quick-actions{grid-template-columns:1fr;gap:7px}.home-quick-action{justify-content:flex-start;min-height:46px;padding:9px 13px}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -428,7 +435,7 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
   <div class="cal-list" id="calendarList"></div>
   <button class="secondary addcal" id="addCalendar">＋ Aggiungi calendario</button>
   <div class="drawer-divider"></div>
-  <section class="notification-tools"><h3>Notifiche</h3>
+  <section class="notification-tools"><h3>Impostazioni e notifiche</h3><p class="muted">Personalizza promemoria, riepiloghi e collegamenti del tuo account.</p>
     <p class="muted">Attiva le notifiche su questo dispositivo. Servono un account Genia e il permesso di Chrome.</p>
     <button class="secondary addcal" type="button" id="enableNotifications">Attiva notifiche su questo dispositivo</button>
     <button class="secondary addcal" type="button" id="testNotificationButton" style="margin-top:7px" disabled>Invia notifica di prova</button>
@@ -522,7 +529,12 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
     </div>
   </section>
   <section class="home-dashboard" id="homeDashboard" aria-label="Sezioni Genia AI">
-    <div class="home-welcome"><div><h2>Il tuo spazio personale</h2><p>Da qui puoi gestire tutto con Genia.</p></div><span class="home-live">● Assistente pronto</span></div>
+    <div class="home-welcome"><div><h2>Il tuo spazio personale</h2><p>Da qui puoi gestire tutto con Genia.</p></div><span class="home-live">● Il tuo spazio Genia</span></div>
+    <div class="home-quick-actions" aria-label="Azioni rapide">
+      <button type="button" class="home-quick-action" id="homeNewEvent"><span>＋</span><strong>Nuovo impegno</strong></button>
+      <button type="button" class="home-quick-action" id="homeImportFile"><span>📎</span><strong>Importa turni o file</strong></button>
+      <button type="button" class="home-quick-action" id="homeOpenSettings"><span>⚙</span><strong>Impostazioni</strong></button>
+    </div>
     <div class="home-tiles">
       <button class="home-tile" type="button" data-genia-section="calendar"><span class="tile-icon">▦</span><strong>Calendario</strong><small>Appuntamenti e impegni</small><span class="tile-arrow">Apri →</span></button>
       <button class="home-tile" type="button" data-genia-section="birthdays"><span class="tile-icon">🎂</span><strong>Compleanni</strong><small>Rubrica e promemoria</small><span class="tile-arrow">Apri →</span></button>
@@ -2101,6 +2113,22 @@ function renderWorkShiftWorkspace(){
 document.getElementById('workWeekPrev')?.addEventListener('click',()=>{workWeekOffset--;renderWorkShiftWorkspace()});
 document.getElementById('workWeekNext')?.addEventListener('click',()=>{workWeekOffset++;renderWorkShiftWorkspace()});
 document.getElementById('workMonthSelect')?.addEventListener('change',renderWorkShiftWorkspace);
+
+// Scorciatoie della schermata iniziale: riutilizzano i moduli già presenti.
+(function(){
+ const openDrawer=()=>{
+  const drawer=document.getElementById('sideDrawer'),backdrop=document.getElementById('drawerBackdrop'),menu=document.getElementById('menuBtn');
+  drawer?.classList.add('open');backdrop?.classList.add('open');menu?.setAttribute('aria-expanded','true');
+ };
+ document.getElementById('homeNewEvent')?.addEventListener('click',()=>{
+  document.querySelector('[data-genia-section="calendar"]')?.click();
+  setTimeout(()=>document.getElementById('newEvent')?.click(),100);
+ });
+ document.getElementById('homeImportFile')?.addEventListener('click',()=>document.getElementById('geniaAIAttach')?.click());
+ document.getElementById('homeOpenSettings')?.addEventListener('click',()=>{
+  openDrawer();setTimeout(()=>document.querySelector('.notification-tools')?.scrollIntoView({behavior:'smooth',block:'start'}),100);
+ });
+})();
 
 // Navigazione della nuova schermata iniziale. I moduli esistenti vengono riutilizzati,
 // senza duplicare o azzerare i dati già salvati.
