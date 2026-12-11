@@ -81,6 +81,7 @@ jobs:
           path: genia-calendar-android.apk
           if-no-files-found: error
       - name: Publish APK download
+        if: env.GENIA_SIGNING_MODE == 'release'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: genia-android-latest
