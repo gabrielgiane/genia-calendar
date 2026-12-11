@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
     private SpeechRecognizer speechRecognizer;
     private TextToSpeech textToSpeech;
     private boolean textToSpeechReady = false;
+    private String pendingSpeechText;
     private String pendingAuthCode;
 
     @Override protected void onCreate(Bundle state) {
@@ -75,6 +76,14 @@ public class MainActivity extends Activity {
                             runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript("if(window.geniaNativeSpeechFinished)window.geniaNativeSpeechFinished(false);", null); });
                         }
                     });
+                    if (pendingSpeechText != null) {
+                        String queued = pendingSpeechText;
+                        pendingSpeechText = null;
+                        speakNativeText(queued);
+                    }
+                } else {
+                    textToSpeechReady = false;
+                    if (webView != null) webView.evaluateJavascript("if(window.geniaNativeSpeechFinished)window.geniaNativeSpeechFinished(false);", null);
                 }
             }
         });
@@ -438,6 +447,16 @@ public class MainActivity extends Activity {
         } catch (Exception e) { webView.evaluateJavascript("if(window.geniaNativeVoiceError)window.geniaNativeVoiceError('start');", null); }
     }
 
+    private void speakNativeText(String text) {
+        if (textToSpeech == null || !textToSpeechReady) {
+            if (webView != null) webView.evaluateJavascript("if(window.geniaNativeSpeechFinished)window.geniaNativeSpeechFinished(false);", null);
+            return;
+        }
+        int result = textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "genia_reply_" + System.currentTimeMillis());
+        if (result == TextToSpeech.ERROR && webView != null)
+            webView.evaluateJavascript("if(window.geniaNativeSpeechFinished)window.geniaNativeSpeechFinished(false);", null);
+    }
+
     private void stopNativeSpeechInput() {
         if (speechRecognizer != null) {
             try { speechRecognizer.cancel(); } catch (Exception ignored) {}
@@ -544,11 +563,16 @@ public class MainActivity extends Activity {
         }
         @android.webkit.JavascriptInterface public void speakText(String text) {
             runOnUiThread(() -> {
-                if (textToSpeech == null || !textToSpeechReady || text == null || text.trim().isEmpty()) {
+                if (text == null || text.trim().isEmpty()) return;
+                if (textToSpeech == null) {
                     if (webView != null) webView.evaluateJavascript("if(window.geniaNativeSpeechFinished)window.geniaNativeSpeechFinished(false);", null);
                     return;
                 }
-                textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "genia_reply_" + System.currentTimeMillis());
+                if (!textToSpeechReady) {
+                    pendingSpeechText = text;
+                    return;
+                }
+                speakNativeText(text);
             });
         }
         @android.webkit.JavascriptInterface public void stopSpeechOutput() {
