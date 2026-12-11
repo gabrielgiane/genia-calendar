@@ -1584,6 +1584,7 @@ function stopGeniaAIListening(){
  const button=$('geniaAIMic');if(button){button.classList.remove('recording');button.textContent='〰'}
 }
 function stopGeniaAIVoice(){
+ if(window.GeniaNative){try{window.GeniaNative.stopSpeechOutput()}catch{}}
  if('speechSynthesis' in window)window.speechSynthesis.cancel();
 }
 function normalizeGeniaVoiceText(text){
@@ -1745,23 +1746,38 @@ window.geniaNativeVoiceError=function(error){
  }
 };
 function speakGeniaAIReply(text){
- if(!geniaAIVoiceEnabled||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
+ if(!geniaAIVoiceEnabled){
   if(geniaAIVoiceConversation)startGeniaAIListening();
   return;
  }
  stopGeniaAIListening();stopGeniaAIVoice();
  const spoken=removeGeniaSpeechEmoji(String(text||'').replace(/Genia/gi,'Genìa'));
  if(!spoken){if(geniaAIVoiceConversation)startGeniaAIListening();return}
+ if(window.GeniaNative){
+  acquireGeniaAIWakeLock();
+  window.GeniaNative.speakText(spoken);
+  return;
+ }
+ if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
+  const status=$('geniaAIStatus');if(status)status.textContent='Sintesi vocale non disponibile in questo browser.';
+  if(geniaAIVoiceConversation)startGeniaAIListening();
+  return;
+ }
  const utterance=new SpeechSynthesisUtterance(spoken);
- utterance.lang='it-IT';utterance.rate=1.2;utterance.pitch=1;
+ utterance.lang='it-IT';utterance.rate=1.0;utterance.pitch=1;
  const voices=window.speechSynthesis.getVoices();
  const italian=voices.find(v=>/^it(-|_)/i.test(v.lang));
  if(italian)utterance.voice=italian;
  utterance.onstart=()=>acquireGeniaAIWakeLock();
  utterance.onend=()=>{if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening();else if(window.GeniaNative)window.GeniaNative.startWakeWord()};
- utterance.onerror=()=>{if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening();else if(window.GeniaNative)window.GeniaNative.startWakeWord()};
+ utterance.onerror=()=>{const status=$('geniaAIStatus');if(status)status.textContent='Non riesco a riprodurre la voce. Controlla il volume multimediale.';if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening();else if(window.GeniaNative)window.GeniaNative.startWakeWord()};
  window.speechSynthesis.speak(utterance);
 }
+window.geniaNativeSpeechFinished=function(success){
+ if(!success){const status=$('geniaAIStatus');if(status)status.textContent='Sintesi vocale Android non disponibile. Controlla il motore vocale e il volume multimediale.'}
+ if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening();
+ else if(window.GeniaNative)window.GeniaNative.startWakeWord();
+};
 async function copyGeniaAIMessage(text,button){
  const original=button.textContent;
  try{
