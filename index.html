@@ -2186,36 +2186,45 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
 })();
 
 (function(){
- const backupKeys=['genia_calendars','genia_events','genia_birthdays','genia_calendar_notification_settings','genia_ai_voice_enabled'];
  const status=document.getElementById('geniaBackupStatus');
  const exportButton=document.getElementById('geniaExportBackup');
  const importInput=document.getElementById('geniaImportBackup');
  const setStatus=(message)=>{if(status)status.textContent=message};
+ const accountId=()=>currentUser?.id||'offline';
+ const allowedKeys=()=>{
+  const suffix=accountId();
+  return ['genia_calendars','genia_events','genia_calendar_notification_settings','genia_ai_voice_enabled',
+   birthdayStorageKey(),'genia_ai_chat_'+suffix,'genia_ai_conversations_'+suffix,'genia_ai_active_'+suffix];
+ };
  if(exportButton)exportButton.addEventListener('click',()=>{
   try{
-   const data={format:'genia-calendar-backup',schemaVersion:1,createdAt:new Date().toISOString(),data:{}};
-   backupKeys.forEach(key=>{const raw=localStorage.getItem(key);if(raw!==null)data.data[key]=JSON.parse(raw)});
-   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+   const keys=allowedKeys(),data={};
+   keys.forEach(key=>{const raw=localStorage.getItem(key);if(raw!==null)data[key]=JSON.parse(raw)});
+   if(!Object.keys(data).length)throw new Error('Non ci sono ancora dati locali da salvare.');
+   const backup={format:'genia-calendar-backup',schemaVersion:2,createdAt:new Date().toISOString(),accountId:accountId(),data};
+   const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
    const url=URL.createObjectURL(blob),link=document.createElement('a');
    link.href=url;link.download='genia-backup-'+new Date().toISOString().slice(0,10)+'.json';
    document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
-   setStatus('Copia di sicurezza creata. Conserva il file in un luogo sicuro.');
-  }catch(error){console.error('Genia backup export:',error);setStatus('Non è stato possibile creare il backup. Controlla lo spazio disponibile sul dispositivo.')}
+   setStatus('Copia di sicurezza creata: include calendari, appuntamenti, compleanni, preferenze e conversazioni Genia presenti su questo dispositivo.');
+  }catch(error){console.error('Genia backup export:',error);setStatus(error.message||'Non è stato possibile creare il backup.')}
  });
  if(importInput)importInput.addEventListener('change',async()=>{
   const file=importInput.files&&importInput.files[0];if(!file)return;
   try{
    if(file.size>15*1024*1024)throw new Error('Il file supera il limite di 15 MB.');
    const backup=JSON.parse(await file.text());
-   if(!backup||backup.format!=='genia-calendar-backup'||backup.schemaVersion!==1||!backup.data||typeof backup.data!=='object')throw new Error('Il file non è un backup Genia valido o appartiene a una versione non supportata.');
-   const data=backup.data;
+   if(!backup||backup.format!=='genia-calendar-backup'||![1,2].includes(backup.schemaVersion)||!backup.data||typeof backup.data!=='object'||Array.isArray(backup.data))throw new Error('Il file non è un backup Genia valido o appartiene a una versione non supportata.');
+   if(backup.schemaVersion===2&&backup.accountId!==accountId())throw new Error('Questo backup appartiene a un altro account. Accedi con lo stesso account Genia usato per crearlo.');
+   const data=backup.data,keys=allowedKeys();
+   for(const key of Object.keys(data))if(!keys.includes(key))throw new Error('Il backup contiene dati di un altro account o voci non riconosciute: nessun dato è stato modificato.');
    if(data.genia_calendars!==undefined&&(!Array.isArray(data.genia_calendars)||data.genia_calendars.some(c=>!c||typeof c.id!=='string'||typeof c.name!=='string')))throw new Error('Elenco calendari non valido: nessun dato è stato modificato.');
    if(data.genia_events!==undefined&&(!Array.isArray(data.genia_events)||data.genia_events.some(e=>!e||typeof e.id!=='string'||typeof e.date!=='string')))throw new Error('Elenco appuntamenti non valido: nessun dato è stato modificato.');
-   if(data.genia_birthdays!==undefined&&!Array.isArray(data.genia_birthdays))throw new Error('Rubrica compleanni non valida: nessun dato è stato modificato.');
-   for(const key of Object.keys(data))if(!backupKeys.includes(key))throw new Error('Il backup contiene una voce non riconosciuta: nessun dato è stato modificato.');
+   const birthdayKey=birthdayStorageKey();
+   if(data[birthdayKey]!==undefined&&!Array.isArray(data[birthdayKey]))throw new Error('Rubrica compleanni non valida: nessun dato è stato modificato.');
    if(!Object.keys(data).length)throw new Error('Il backup è vuoto.');
-   if(!confirm('Vuoi ripristinare questa copia? I dati locali corrispondenti verranno sostituiti. Se necessario, esporta prima una copia dello stato attuale.')){setStatus('Ripristino annullato. I dati non sono stati modificati.');return}
-   backupKeys.forEach(key=>{if(Object.prototype.hasOwnProperty.call(data,key))localStorage.setItem(key,JSON.stringify(data[key]))});
+   if(!confirm('Vuoi ripristinare questa copia? I dati locali presenti nel file verranno sostituiti. Se necessario, esporta prima una copia dello stato attuale.')){setStatus('Ripristino annullato. I dati non sono stati modificati.');return}
+   keys.forEach(key=>{if(Object.prototype.hasOwnProperty.call(data,key))localStorage.setItem(key,JSON.stringify(data[key]))});
    setStatus('Ripristino completato. Genia si riavvierà per caricare i dati.');
    setTimeout(()=>window.location.reload(),700);
   }catch(error){console.error('Genia backup import:',error);setStatus(error.message||'File non valido. I dati non sono stati modificati.')}
