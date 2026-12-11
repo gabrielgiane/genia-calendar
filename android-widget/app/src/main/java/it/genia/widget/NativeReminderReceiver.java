@@ -7,11 +7,31 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
 
 public class NativeReminderReceiver extends android.content.BroadcastReceiver {
     private static final String CHANNEL_ID = "genia_appointments";
 
     @Override public void onReceive(Context context, Intent intent) {
+        String kind = intent.getStringExtra("kind");
+        if ("birthday".equals(kind)) {
+            String name = intent.getStringExtra("birthday_name");
+            show(context, "Oggi è il compleanno di " + (name == null ? "una persona" : name) + " 🎂",
+                    "Non dimenticare di fare gli auguri!", null, intent.hashCode());
+            NativeReminderScheduler.rescheduleAfterBoot(context);
+            return;
+        }
+        if ("summary".equals(kind)) {
+            show(context, "Il tuo riepilogo di oggi", dailySummary(context),
+                    null, (int) (System.currentTimeMillis() / 60000L));
+            NativeReminderScheduler.rescheduleAfterBoot(context);
+            return;
+        }
         String eventId = intent.getStringExtra("event_id");
         String title = intent.getStringExtra("event_title");
         int offset = intent.getIntExtra("offset_minutes", 0);
@@ -23,6 +43,38 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
                 eventId, (eventId == null ? 0 : eventId.hashCode()) ^ offset);
     }
 
+    private String dailySummary(Context context) {
+        try {
+            JSONObject root = new JSONObject(NativeReminderScheduler.getSavedPayload(context));
+            JSONArray events = root.optJSONArray("events");
+            Calendar today = Calendar.getInstance();
+            java.util.ArrayList<String> lines = new java.util.ArrayList<>();
+            if (events != null) for (int i = 0; i < events.length(); i++) {
+                JSONObject event = events.optJSONObject(i);
+                if (event == null) continue;
+                long startsAt = event.optLong("startsAt", 0);
+                if (startsAt <= 0) continue;
+                Calendar eventDay = Calendar.getInstance();
+                eventDay.setTimeInMillis(startsAt);
+                if (eventDay.get(Calendar.YEAR) != today.get(Calendar.YEAR)
+                        || eventDay.get(Calendar.DAY_OF_YEAR) != today.get(Calendar.DAY_OF_YEAR)) continue;
+                String time = event.optBoolean("allDay", false) ? "Tutto il giorno"
+                        : new SimpleDateFormat("HH:mm", Locale.ITALY).format(new Date(startsAt));
+                lines.add(time + " " + event.optString("title", "Appuntamento"));
+            }
+            if (lines.isEmpty()) return "Oggi non hai appuntamenti in calendario.";
+            StringBuilder body = new StringBuilder("Oggi hai ").append(lines.size()).append(" impegni: ");
+            for (int i = 0; i < Math.min(4, lines.size()); i++) {
+                if (i > 0) body.append(" · ");
+                body.append(lines.get(i));
+            }
+            if (lines.size() > 4) body.append(" · …");
+            return body.toString();
+        } catch (Exception error) {
+            return "Apri Genia per controllare gli appuntamenti di oggi.";
+        }
+    }
+
     public static void showTestNotification(Context context) {
         show(context, "Genia AI · Notifica di prova",
                 "Perfetto! Le notifiche Android di Genia funzionano.", null, 4109);
@@ -32,9 +84,9 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Promemoria appuntamenti Genia",
+            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Promemoria e avvisi Genia",
                     NotificationManager.IMPORTANCE_HIGH);
-            channel.setDescription("Avvisi locali per gli appuntamenti salvati in Genia.");
+            channel.setDescription("Promemoria locali, compleanni e riepiloghi di Genia.");
             channel.enableVibration(true);
             manager.createNotificationChannel(channel);
         }

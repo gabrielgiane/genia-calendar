@@ -916,7 +916,7 @@ function showApp(user){
  $('appMain').hidden=false;
  $('accountStatus').textContent=user?user.email:'Modalità offline';
  $('logoutBtn').hidden=!user;
- try{render();$('eventDate').value=selected;if(!currentUser)openNotificationEventFromUrl()}catch(err){console.error('Genia: apertura calendario',err)}
+ try{render();syncNativeReminders();$('eventDate').value=selected;if(!currentUser)openNotificationEventFromUrl()}catch(err){console.error('Genia: apertura calendario',err)}
 }
 async function handleAuth(mode){
  authMessage('');
@@ -1036,16 +1036,23 @@ if(supabaseClient){
 function iso(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function syncNativeReminders(){
  if(!window.GeniaNative||typeof window.GeniaNative.syncLocalReminders!=='function')return;
- const enabled=notificationPreferences.event_notifications_enabled!==false;
- const reminders=enabled?events.filter(e=>!e.allDay&&Array.isArray(e.reminderOffsets)&&e.reminderOffsets.length).map(e=>{
+ const eventAlertsEnabled=notificationPreferences.event_notifications_enabled!==false;
+ const nativeEvents=events.map(e=>{
   const calendar=calendars.find(c=>c.id===e.calendarId);
   const key=calendar?.cloudId||calendar?.id||e.calendarId;
   if(calendarNotificationSettings[key]===false||calendarNotificationSettings[e.calendarId]===false)return null;
   const startsAt=new Date(e.date+'T'+(e.time||'00:00')+':00').getTime();
   if(!Number.isFinite(startsAt))return null;
-  return {id:String(e.cloudId||e.id),title:String(e.title||'Appuntamento'),startsAt,offsets:e.reminderOffsets.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<=40320)};
- }).filter(Boolean):[];
- try{window.GeniaNative.syncLocalReminders(JSON.stringify(reminders));}catch(err){console.warn('Genia: sincronizzazione promemoria Android',err);}
+  const offsets=eventAlertsEnabled&&!e.allDay&&Array.isArray(e.reminderOffsets)?e.reminderOffsets.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<=40320):[];
+  return {id:String(e.cloudId||e.id),title:String(e.title||'Appuntamento'),startsAt,allDay:!!e.allDay,offsets};
+ }).filter(Boolean);
+ const birthdaysEnabled=notificationPreferences.birthday_notifications_enabled!==false&&calendarNotificationSettings.birthdays!==false;
+ const nativeBirthdays=birthdaysEnabled?birthdays.filter(b=>b.birth_date).map(b=>({
+  id:String(b.cloudId||b.id),name:[b.first_name,b.last_name].filter(Boolean).join(' '),birthDate:String(b.birth_date).slice(0,10)
+ })): [];
+ const summary={enabled:!!notificationPreferences.daily_summary_enabled,time:String(notificationPreferences.daily_summary_time||'08:00').slice(0,5),days:Array.isArray(notificationPreferences.daily_summary_days)?notificationPreferences.daily_summary_days.map(Number):[1,2,3,4,5,6,7]};
+ try{window.GeniaNative.syncLocalReminders(JSON.stringify({events:nativeEvents,birthdays:nativeBirthdays,summary}));}
+ catch(err){console.warn('Genia: sincronizzazione promemoria Android',err);}
 }
 function save(eventIds=null){
  events=dedupeLocalEvents(events);
@@ -1182,6 +1189,7 @@ async function loadCloudBirthdays(){
   if(error)throw error;
   birthdays=(data||[]).map(b=>({...b,cloudId:b.id}));
   localStorage.setItem(birthdayStorageKey(),JSON.stringify(birthdays));
+  syncNativeReminders();
   render();
  }catch(err){console.error('Genia: caricamento compleanni',err);$('birthdayList').innerHTML='<div class="empty">Non è stato possibile caricare i compleanni dal cloud.</div>';}
 }

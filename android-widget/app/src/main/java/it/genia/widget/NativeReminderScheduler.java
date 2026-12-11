@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.os.Build;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.util.Calendar;
 
 public final class NativeReminderScheduler {
     private static final String PREFS = "genia_native_reminders";
@@ -17,19 +18,21 @@ public final class NativeReminderScheduler {
     public static synchronized void sync(Context context, String payload) {
         Context app = context.getApplicationContext();
         cancelStored(app);
-        String safePayload = payload == null ? "[]" : payload;
+        String safePayload = payload == null ? "{}" : payload;
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PAYLOAD, safePayload).apply();
         JSONArray scheduled = new JSONArray();
         try {
-            JSONArray events = new JSONArray(safePayload);
+            JSONObject root = new JSONObject(safePayload);
+            JSONArray events = root.optJSONArray("events");
+            JSONArray birthdays = root.optJSONArray("birthdays");
             AlarmManager alarms = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
             if (alarms == null) return;
             long now = System.currentTimeMillis();
-            for (int i = 0; i < events.length(); i++) {
+
+            if (events != null) for (int i = 0; i < events.length(); i++) {
                 JSONObject event = events.optJSONObject(i);
                 if (event == null) continue;
                 String eventId = event.optString("id", "");
-                String title = event.optString("title", "Appuntamento");
                 long startsAt = event.optLong("startsAt", 0);
                 JSONArray offsets = event.optJSONArray("offsets");
                 if (eventId.isEmpty() || startsAt <= now || offsets == null) continue;
@@ -38,19 +41,58 @@ public final class NativeReminderScheduler {
                     if (offset < 0 || offset > 40320) continue;
                     long triggerAt = startsAt - offset * 60000L;
                     if (triggerAt <= now) continue;
-                    int requestCode = (eventId + ":" + offset).hashCode() & 0x7fffffff;
+                    int requestCode = ("event:" + eventId + ":" + offset).hashCode() & 0x7fffffff;
                     Intent intent = new Intent(app, NativeReminderReceiver.class);
+                    intent.putExtra("kind", "event");
                     intent.putExtra("event_id", eventId);
-                    intent.putExtra("event_title", title);
+                    intent.putExtra("event_title", event.optString("title", "Appuntamento"));
                     intent.putExtra("offset_minutes", offset);
                     intent.putExtra("starts_at", startsAt);
-                    PendingIntent pending = PendingIntent.getBroadcast(app, requestCode, intent,
-                            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
-                    } else {
-                        alarms.set(AlarmManager.RTC_WAKEUP, triggerAt, pending);
-                    }
+                    schedule(app, alarms, intent, requestCode, triggerAt);
+                    scheduled.put(requestCode);
+                }
+            }
+
+            if (birthdays != null) for (int i = 0; i < birthdays.length(); i++) {
+                JSONObject person = birthdays.optJSONObject(i);
+                if (person == null) continue;
+                String id = person.optString("id", "");
+                String birthDate = person.optString("birthDate", "");
+                long triggerAt = nextBirthdayAtSeven(birthDate, now);
+                if (id.isEmpty() || triggerAt <= now) continue;
+                Calendar trigger = Calendar.getInstance();
+                trigger.setTimeInMillis(triggerAt);
+                int year = trigger.get(Calendar.YEAR);
+                int requestCode = ("birthday:" + id + ":" + year).hashCode() & 0x7fffffff;
+                Intent intent = new Intent(app, NativeReminderReceiver.class);
+                intent.putExtra("kind", "birthday");
+                intent.putExtra("birthday_name", person.optString("name", "Compleanno"));
+                schedule(app, alarms, intent, requestCode, triggerAt);
+                scheduled.put(requestCode);
+            }
+
+            JSONObject summary = root.optJSONObject("summary");
+            if (summary != null && summary.optBoolean("enabled", false)) {
+                String time = summary.optString("time", "08:00");
+                JSONArray days = summary.optJSONArray("days");
+                Calendar day = Calendar.getInstance();
+                for (int d = 0; d <= 8; d++) {
+                    Calendar target = (Calendar) day.clone();
+                    target.add(Calendar.DAY_OF_YEAR, d);
+                    int isoDay = ((target.get(Calendar.DAY_OF_WEEK) + 5) % 7) + 1;
+                    if (days != null && !containsDay(days, isoDay)) continue;
+                    String[] hm = time.split(":");
+                    target.set(Calendar.HOUR_OF_DAY, hm.length > 0 ? Integer.parseInt(hm[0]) : 8);
+                    target.set(Calendar.MINUTE, hm.length > 1 ? Integer.parseInt(hm[1]) : 0);
+                    target.set(Calendar.SECOND, 0);
+                    target.set(Calendar.MILLISECOND, 0);
+                    long triggerAt = target.getTimeInMillis();
+                    if (triggerAt <= now) continue;
+                    String dateKey = target.get(Calendar.YEAR) + "-" + target.get(Calendar.DAY_OF_YEAR);
+                    int requestCode = ("summary:" + dateKey).hashCode() & 0x7fffffff;
+                    Intent intent = new Intent(app, NativeReminderReceiver.class);
+                    intent.putExtra("kind", "summary");
+                    schedule(app, alarms, intent, requestCode, triggerAt);
                     scheduled.put(requestCode);
                 }
             }
@@ -58,6 +100,35 @@ public final class NativeReminderScheduler {
             android.util.Log.e("GeniaReminders", "Impossibile programmare i promemoria locali", error);
         }
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(CODES, scheduled.toString()).apply();
+    }
+
+    private static boolean containsDay(JSONArray days, int day) {
+        for (int i = 0; i < days.length(); i++) if (days.optInt(i, -1) == day) return true;
+        return false;
+    }
+
+    private static long nextBirthdayAtSeven(String birthDate, long now) {
+        try {
+            String[] parts = birthDate.split("-");
+            int month = Integer.parseInt(parts[1]) - 1;
+            int day = Integer.parseInt(parts[2]);
+            Calendar target = Calendar.getInstance();
+            target.set(Calendar.MONTH, month);
+            target.set(Calendar.DAY_OF_MONTH, day);
+            target.set(Calendar.HOUR_OF_DAY, 7);
+            target.set(Calendar.MINUTE, 0);
+            target.set(Calendar.SECOND, 0);
+            target.set(Calendar.MILLISECOND, 0);
+            if (target.getTimeInMillis() <= now) target.add(Calendar.YEAR, 1);
+            return target.getTimeInMillis();
+        } catch (Exception ignored) { return 0; }
+    }
+
+    private static void schedule(Context context, AlarmManager alarms, Intent intent, int requestCode, long triggerAt) {
+        PendingIntent pending = PendingIntent.getBroadcast(context, requestCode, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
+        else alarms.set(AlarmManager.RTC_WAKEUP, triggerAt, pending);
     }
 
     private static void cancelStored(Context context) {
@@ -81,8 +152,11 @@ public final class NativeReminderScheduler {
         }
     }
 
+    public static String getSavedPayload(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PAYLOAD, "{}");
+    }
+
     public static void rescheduleAfterBoot(Context context) {
-        String payload = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PAYLOAD, "[]");
-        sync(context, payload);
+        sync(context, getSavedPayload(context));
     }
 }
