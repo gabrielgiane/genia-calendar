@@ -99,7 +99,7 @@ jobs:
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
           "$BUILD_TOOLS/aapt" dump badging "$APK" | tee /tmp/genia-badging.txt
-          grep -q "package: name='it.genia.widget' versionCode='7' versionName='2.3.0'" /tmp/genia-badging.txt
+          grep -q "package: name='it.genia.widget' versionCode='8' versionName='2.4.0'" /tmp/genia-badging.txt
           grep -q "application-label:'Genia AI'" /tmp/genia-badging.txt
           grep -q 'android:roundIcon="@drawable/genia_logo"' android-widget/app/src/main/AndroidManifest.xml
           test -s android-widget/app/src/main/res/drawable-nodpi/genia_logo.jpg
@@ -122,7 +122,7 @@ jobs:
           tag_name: genia-android-latest
           name: Genia AI - applicazione Android integrata
           body: |
-            Genia AI Android 2.3.0.
+            Genia AI Android 2.4.0.
             Firma: ${{ env.GENIA_SIGNING_MODE }}.
             Se la firma è debug, non usare per aggiornare installazioni firmate con una chiave diversa.
           files: genia-calendar-android.apk
