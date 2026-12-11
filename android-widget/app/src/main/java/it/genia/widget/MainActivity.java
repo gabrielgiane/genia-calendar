@@ -271,6 +271,13 @@ public class MainActivity extends Activity {
         cp.setMargins(0, dp(4), 0, dp(18));
         setupPanel.addView(card, cp);
 
+        Button exactAlarms = setupButton("Attiva promemoria puntuali");
+        exactAlarms.setBackground(rounded(Color.rgb(42,72,108), Color.rgb(65,111,153)));
+        LinearLayout.LayoutParams alarmParams = new LinearLayout.LayoutParams(-1, dp(50));
+        alarmParams.setMargins(0, 0, 0, dp(12));
+        setupPanel.addView(exactAlarms, alarmParams);
+        exactAlarms.setOnClickListener(v -> requestExactAlarmPermission());
+
         Button enter = setupButton("Entra in Genia AI");
         enter.setBackground(rounded(Color.rgb(29,171,139), 0));
         setupPanel.addView(enter, new LinearLayout.LayoutParams(-1, dp(56)));
@@ -321,6 +328,25 @@ public class MainActivity extends Activity {
     }
 
     private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
+
+    private void requestExactAlarmPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            if (wakeStatus != null) wakeStatus.setText("Su questa versione di Android i promemoria puntuali sono già supportati.");
+            return;
+        }
+        android.app.AlarmManager alarms = (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+        if (alarms == null || alarms.canScheduleExactAlarms()) {
+            if (wakeStatus != null) wakeStatus.setText("Promemoria puntuali già autorizzati.");
+            return;
+        }
+        try {
+            Intent settings = new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(settings);
+        } catch (Exception error) {
+            if (wakeStatus != null) wakeStatus.setText("Apri Impostazioni Android → Accesso speciale → Sveglie e promemoria → Genia.");
+        }
+    }
 
     private void ensureWakeWordPermissionAndStart() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
