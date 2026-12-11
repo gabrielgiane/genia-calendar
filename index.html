@@ -468,7 +468,16 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
       <label><input type="checkbox" data-summary-day="7"> Dom</label>
     </div>
   </section>
-  <div class="drawer-divider"></div>\n  <section class="drawer-integrations" aria-label="Collegamenti esterni"><h3>Collegamenti</h3><p class="muted">Gestisci il collegamento con il tuo calendario Google.</p>\n  <button class="secondary addcal" id="googleConnectBtn" style="margin-top:9px">Collega Google Calendar</button>
+  <div class="drawer-divider"></div>\n  <div class="drawer-divider"></div>
+  <section class="backup-tools" aria-label="Backup dei dati">
+    <h3>Backup e ripristino</h3>
+    <p class="muted">Salva una copia dei dati presenti su questo dispositivo oppure ripristina una copia precedente.</p>
+    <button class="secondary addcal" type="button" id="geniaExportBackup">⬇ Esporta copia di sicurezza</button>
+    <label for="geniaImportBackup" class="muted" style="display:block;margin-top:10px">Ripristina da un file di backup</label>
+    <input id="geniaImportBackup" type="file" accept=".json,application/json" style="width:100%;margin-top:6px">
+    <div class="notice" id="geniaBackupStatus" role="status">La copia comprende dati e preferenze locali. Non contiene password o sessioni di accesso; gli eventi Google restano anche nel tuo account Google.</div>
+  </section>
+  <section class="drawer-integrations" aria-label="Collegamenti esterni"><h3>Collegamenti</h3><p class="muted">Gestisci il collegamento con il tuo calendario Google.</p>\n  <button class="secondary addcal" id="googleConnectBtn" style="margin-top:9px">Collega Google Calendar</button>
   <button class="secondary addcal" id="googleSyncBtn" style="margin-top:8px">Sincronizza ora</button>
   <div class="notice" id="googleCalendarNotice">Collega Google Calendar per sincronizzare gli appuntamenti in entrambe le direzioni.</div></section>
   <div class="drawer-divider"></div>
@@ -2175,6 +2184,45 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
  document.getElementById('backHomeBirthdays')?.addEventListener('click',()=>show('home'));
  document.getElementById('backHomeWorkShifts')?.addEventListener('click',()=>show('home'));
 })();
+
+(function(){
+ const backupKeys=['genia_calendars','genia_events','genia_birthdays','genia_calendar_notification_settings','genia_ai_voice_enabled'];
+ const status=document.getElementById('geniaBackupStatus');
+ const exportButton=document.getElementById('geniaExportBackup');
+ const importInput=document.getElementById('geniaImportBackup');
+ const setStatus=(message)=>{if(status)status.textContent=message};
+ if(exportButton)exportButton.addEventListener('click',()=>{
+  try{
+   const data={format:'genia-calendar-backup',schemaVersion:1,createdAt:new Date().toISOString(),data:{}};
+   backupKeys.forEach(key=>{const raw=localStorage.getItem(key);if(raw!==null)data.data[key]=JSON.parse(raw)});
+   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+   const url=URL.createObjectURL(blob),link=document.createElement('a');
+   link.href=url;link.download='genia-backup-'+new Date().toISOString().slice(0,10)+'.json';
+   document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+   setStatus('Copia di sicurezza creata. Conserva il file in un luogo sicuro.');
+  }catch(error){console.error('Genia backup export:',error);setStatus('Non è stato possibile creare il backup. Controlla lo spazio disponibile sul dispositivo.')}
+ });
+ if(importInput)importInput.addEventListener('change',async()=>{
+  const file=importInput.files&&importInput.files[0];if(!file)return;
+  try{
+   if(file.size>15*1024*1024)throw new Error('Il file supera il limite di 15 MB.');
+   const backup=JSON.parse(await file.text());
+   if(!backup||backup.format!=='genia-calendar-backup'||backup.schemaVersion!==1||!backup.data||typeof backup.data!=='object')throw new Error('Il file non è un backup Genia valido o appartiene a una versione non supportata.');
+   const data=backup.data;
+   if(data.genia_calendars!==undefined&&(!Array.isArray(data.genia_calendars)||data.genia_calendars.some(c=>!c||typeof c.id!=='string'||typeof c.name!=='string')))throw new Error('Elenco calendari non valido: nessun dato è stato modificato.');
+   if(data.genia_events!==undefined&&(!Array.isArray(data.genia_events)||data.genia_events.some(e=>!e||typeof e.id!=='string'||typeof e.date!=='string')))throw new Error('Elenco appuntamenti non valido: nessun dato è stato modificato.');
+   if(data.genia_birthdays!==undefined&&!Array.isArray(data.genia_birthdays))throw new Error('Rubrica compleanni non valida: nessun dato è stato modificato.');
+   for(const key of Object.keys(data))if(!backupKeys.includes(key))throw new Error('Il backup contiene una voce non riconosciuta: nessun dato è stato modificato.');
+   if(!Object.keys(data).length)throw new Error('Il backup è vuoto.');
+   if(!confirm('Vuoi ripristinare questa copia? I dati locali corrispondenti verranno sostituiti. Se necessario, esporta prima una copia dello stato attuale.')){setStatus('Ripristino annullato. I dati non sono stati modificati.');return}
+   backupKeys.forEach(key=>{if(Object.prototype.hasOwnProperty.call(data,key))localStorage.setItem(key,JSON.stringify(data[key]))});
+   setStatus('Ripristino completato. Genia si riavvierà per caricare i dati.');
+   setTimeout(()=>window.location.reload(),700);
+  }catch(error){console.error('Genia backup import:',error);setStatus(error.message||'File non valido. I dati non sono stati modificati.')}
+  finally{importInput.value=''}
+ });
+})();
+
 </script>
 <script>
 if ("serviceWorker" in navigator) {
