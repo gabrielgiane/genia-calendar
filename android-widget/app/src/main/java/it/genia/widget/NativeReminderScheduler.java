@@ -127,8 +127,19 @@ public final class NativeReminderScheduler {
     private static void schedule(Context context, AlarmManager alarms, Intent intent, int requestCode, long triggerAt) {
         PendingIntent pending = PendingIntent.getBroadcast(context, requestCode, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
-        else alarms.set(AlarmManager.RTC_WAKEUP, triggerAt, pending);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (alarms.canScheduleExactAlarms()) {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
+            } else {
+                // Fallback: resta attivo anche senza accesso agli allarmi esatti,
+                // ma Android può ritardare la consegna durante il risparmio energetico.
+                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
+        } else {
+            alarms.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pending);
+        }
     }
 
     private static void cancelStored(Context context) {
