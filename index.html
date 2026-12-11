@@ -468,7 +468,7 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
       <label><input type="checkbox" data-summary-day="7"> Dom</label>
     </div>
   </section>
-  <div class="drawer-divider"></div>\n  <div class="drawer-divider"></div>
+  <div class="drawer-divider"></div>
   <section class="backup-tools" aria-label="Backup dei dati">
     <h3>Backup e ripristino</h3>
     <p class="muted">Salva una copia dei dati presenti su questo dispositivo oppure ripristina una copia precedente.</p>
@@ -477,7 +477,8 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
     <input id="geniaImportBackup" type="file" accept=".json,application/json" style="width:100%;margin-top:6px">
     <div class="notice" id="geniaBackupStatus" role="status">La copia comprende dati e preferenze locali. Non contiene password o sessioni di accesso; gli eventi Google restano anche nel tuo account Google.</div>
   </section>
-  <section class="drawer-integrations" aria-label="Collegamenti esterni"><h3>Collegamenti</h3><p class="muted">Gestisci il collegamento con il tuo calendario Google.</p>\n  <button class="secondary addcal" id="googleConnectBtn" style="margin-top:9px">Collega Google Calendar</button>
+  <section class="drawer-integrations" aria-label="Collegamenti esterni"><h3>Collegamenti</h3><p class="muted">Gestisci il collegamento con il tuo calendario Google.</p>
+  <button class="secondary addcal" id="googleConnectBtn" style="margin-top:9px">Collega Google Calendar</button>
   <button class="secondary addcal" id="googleSyncBtn" style="margin-top:8px">Sincronizza ora</button>
   <div class="notice" id="googleCalendarNotice">Collega Google Calendar per sincronizzare gli appuntamenti in entrambe le direzioni.</div></section>
   <div class="drawer-divider"></div>
@@ -2106,7 +2107,7 @@ function isWorkShiftEvent(ev){
  return !ev.isHoliday && ev.calendarId!=='birthdays' && (
   notes.includes('turno aggiunto tramite selezione turni') ||
   notes.includes('turno di lavoro importato da genia') ||
-  /^(turno|riposo)(?:\\b|\\s)/.test(title) ||
+  /^(turno|riposo)(?:\b|\s)/.test(title) ||
   ev.calendarId==='work'
  );
 }
