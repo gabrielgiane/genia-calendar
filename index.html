@@ -448,6 +448,29 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
   <button class="secondary addcal" id="googleSyncBtn" style="margin-top:8px">Sincronizza ora</button>
   <div class="notice" id="googleCalendarNotice">Collega Google Calendar per sincronizzare gli appuntamenti in entrambe le direzioni.</div>
   <div class="drawer-divider"></div>
+  <section class="work-shift-tools">
+    <h3>Turni di lavoro</h3>
+    <p class="muted">Aggiungi in blocco i tuoi turni al calendario, scegliendo periodo, giorni e orari. Puoi inserire anche i riposi.</p>
+    <button class="secondary addcal" type="button" id="openWorkShiftForm">＋ Seleziona turni da aggiungere</button>
+    <form id="workShiftForm" hidden style="margin-top:10px">
+      <label for="workShiftTitle">Nome turno</label><input id="workShiftTitle" maxlength="100" value="Turno di lavoro" required>
+      <label for="workShiftStartDate">Dal giorno</label><input id="workShiftStartDate" type="date" required>
+      <label for="workShiftEndDate">Al giorno</label><input id="workShiftEndDate" type="date" required>
+      <div class="notice">Seleziona i giorni in cui ripetere questo turno</div>
+      <div class="work-shift-days" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px">
+        <label><input type="checkbox" data-work-day="1"> Lun</label><label><input type="checkbox" data-work-day="2"> Mar</label><label><input type="checkbox" data-work-day="3"> Mer</label><label><input type="checkbox" data-work-day="4"> Gio</label><label><input type="checkbox" data-work-day="5"> Ven</label><label><input type="checkbox" data-work-day="6"> Sab</label><label><input type="checkbox" data-work-day="0"> Dom</label>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="workShiftRest" type="checkbox"> Segna questi giorni come riposo</label>
+      <div id="workShiftHours" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+        <div><label for="workShiftFrom">Entrata</label><input id="workShiftFrom" type="time" value="15:00"></div>
+        <div><label for="workShiftTo">Uscita</label><input id="workShiftTo" type="time" value="23:00"></div>
+      </div>
+      <label for="workShiftCalendar">Calendario di destinazione</label><select id="workShiftCalendar"></select>
+      <div class="form-actions"><button class="secondary" type="button" id="cancelWorkShiftForm">Annulla</button><button type="submit" id="saveWorkShifts">Aggiungi turni</button></div>
+      <div class="notice" id="workShiftStatus" aria-live="polite">I turni saranno mostrati nel calendario prima di essere sincronizzati.</div>
+    </form>
+  </section>
+  <div class="drawer-divider"></div>
   <section class="birthday-tools">
     <h3>Compleanni</h3>
     <p class="muted">Rubrica dei compleanni con ricorrenza annuale e messaggio WhatsApp personalizzato.</p>
@@ -994,6 +1017,39 @@ $('googleConnectBtn').addEventListener('click',async()=>{
   alert(err.message||'Errore durante il collegamento a Google Calendar.');
   btn.disabled=false;btn.textContent='Collega Google Calendar';
  }
+});
+$('openWorkShiftForm').addEventListener('click',()=>{
+ const form=$('workShiftForm');form.hidden=!form.hidden;
+ if(!form.hidden){const today=new Date();const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');$('workShiftStartDate').value=iso(today);$('workShiftEndDate').value=iso(today);$('workShiftCalendar').innerHTML=calendars.filter(c=>!['holidays','birthdays'].includes(c.id)).map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');}
+});
+$('cancelWorkShiftForm').addEventListener('click',()=>{$('workShiftForm').hidden=true;$('workShiftStatus').textContent='';});
+$('workShiftRest').addEventListener('change',()=>{$('workShiftHours').hidden=$('workShiftRest').checked;});
+$('workShiftForm').addEventListener('submit',e=>{
+ e.preventDefault();
+ const title=$('workShiftTitle').value.trim(),from=$('workShiftStartDate').value,to=$('workShiftEndDate').value;
+ const days=[...document.querySelectorAll('[data-work-day]:checked')].map(x=>Number(x.dataset.workDay));
+ const rest=$('workShiftRest').checked,calendarId=$('workShiftCalendar').value;
+ if(!title||!from||!to||to<from||!days.length||!calendarId){$('workShiftStatus').textContent='Controlla nome, periodo, calendario e giorni selezionati.';return;}
+ const startTime=$('workShiftFrom').value,endTime=$('workShiftTo').value;
+ if(!rest&&(!startTime||!endTime||startTime===endTime)){$('workShiftStatus').textContent='Inserisci un orario di entrata e uno di uscita diversi.';return;}
+ const start=new Date(from+'T12:00:00'),end=new Date(to+'T12:00:00');
+ const count=Math.round((end-start)/86400000)+1;
+ if(count>366){$('workShiftStatus').textContent='Puoi aggiungere al massimo un anno alla volta.';return;}
+ const added=[],existing=new Set(events.map(x=>[x.date,x.title,x.time||'',x.calendarId].join('|')));
+ for(let i=0;i<count;i++){
+  const d=new Date(start);d.setDate(d.getDate()+i);if(!days.includes(d.getDay()))continue;
+  const date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+  const eventTitle=rest?'Riposo':title,time=rest?'':startTime;
+  const key=[date,eventTitle,time,calendarId].join('|');if(existing.has(key))continue;
+  const duration=rest?1440:(()=>{const a=Number(startTime.slice(0,2))*60+Number(startTime.slice(3,5)),b=Number(endTime.slice(0,2))*60+Number(endTime.slice(3,5));return (b-a+1440)%1440;})();
+  const item={id:(crypto.randomUUID&&crypto.randomUUID())||String(Date.now()+i),cloudId:null,title:eventTitle,date,time,durationMinutes:duration,allDay:rest,endDate:null,calendarId,notes:'Turno aggiunto tramite selezione turni',reminderOffsets:rest?[]:[60]};
+  events.push(item);added.push(item);existing.add(key);
+ }
+ if(!added.length){$('workShiftStatus').textContent='Non ho trovato nuovi giorni da aggiungere: potrebbero essere già presenti.';return;}
+ const ids=added.map(x=>x.id);save(ids);selected=added[0].date;view=new Date(selected+'T12:00:00');view.setDate(1);render();
+ $('workShiftStatus').textContent=added.length+' elementi aggiunti al calendario. '+(currentUser?'Sincronizzazione cloud avviata.':'Accedi per sincronizzarli nel cloud.');
+ alert(added.length+' turni/riposi aggiunti al calendario.');
+ $('workShiftForm').hidden=true;
 });
 $('googleSyncBtn').addEventListener('click',()=>syncGoogleCalendar(true));
 $('logoutBtn').addEventListener('click',async()=>{
