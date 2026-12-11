@@ -186,8 +186,13 @@ public class MainActivity extends Activity {
         setupPanel.setPadding(dp(24), dp(28), dp(24), dp(28));
         setupPanel.setBackgroundColor(Color.rgb(7,17,38));
 
-        TextView logo = setupText("✦", 48, Color.rgb(69,220,255), true);
-        setupPanel.addView(logo, new LinearLayout.LayoutParams(-1, dp(64)));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.genia_logo);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(104), dp(104));
+        logoParams.gravity = Gravity.CENTER_HORIZONTAL;
+        logoParams.bottomMargin = dp(8);
+        setupPanel.addView(logo, logoParams);
         TextView eyebrow = setupText("GENIA AI  •  ASSISTENTE PERSONALE", 11, Color.rgb(104,205,235), true);
         setupPanel.addView(eyebrow, new LinearLayout.LayoutParams(-1, dp(30)));
         TextView heading = setupText("La tua voce.\nIl tuo assistente.", 29, Color.WHITE, true);
