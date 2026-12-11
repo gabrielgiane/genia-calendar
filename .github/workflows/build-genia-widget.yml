@@ -131,9 +131,15 @@ jobs:
   install-test:
     needs: build
     runs-on: ubuntu-latest
-    env:
-      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
+      - name: Enable hardware acceleration for Android emulator
+        run: |
+          if [[ -e /dev/kvm ]]; then
+            sudo chmod 666 /dev/kvm
+            ls -l /dev/kvm
+          else
+            echo "::warning::KVM non disponibile sul runner: l'emulatore potrebbe avviarsi lentamente."
+          fi
       - uses: actions/download-artifact@v4
         with:
           name: genia-calendar-android
@@ -144,7 +150,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -noaudio -no-boot-anim -camera-back none -gpu swiftshader_indirect
           emulator-boot-timeout: 600
           disable-animations: true
           script: |
