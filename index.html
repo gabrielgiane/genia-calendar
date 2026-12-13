@@ -514,7 +514,7 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
       <label for="birthdayLastName">Cognome</label><input id="birthdayLastName" maxlength="100" placeholder="Es. Rossi">
       <label for="birthdayDate">Data di nascita</label><input id="birthdayDate" type="date" required>
       <label for="birthdayPhone">Telefono WhatsApp</label><input id="birthdayPhone" type="tel" placeholder="Es. +39 333 1234567">
-      <button class="secondary" type="button" id="pickBirthdayContact" style="width:100%;margin-top:8px">Scegli dalla rubrica (se supportato)</button>
+      <button class="secondary" type="button" id="pickBirthdayContact" style="width:100%;margin-top:8px">Seleziona un contatto dalla rubrica</button>
       <label for="birthdayMessage">Messaggio WhatsApp personalizzato</label><textarea id="birthdayMessage" rows="3" placeholder="Tanti auguri! Ti auguro una splendida giornata."></textarea>
       <div class="form-actions"><button type="submit" id="saveBirthdayBtn">Salva</button><button type="button" class="secondary" id="cancelBirthdayBtn">Annulla</button></div>
     </form>
@@ -1494,10 +1494,19 @@ $('birthdayForm').addEventListener('submit',async e=>{
  closeBirthdayForm();renderBirthdays();render();
 });
 
+window.geniaNativeBirthdayContact=function(name,phone){
+ $('birthdayFirstName').value=name||'';
+ $('birthdayPhone').value=phone||'';
+ if(name||phone) $('birthdayLastName').focus();
+};
 $('pickBirthdayContact').addEventListener('click',async()=>{
- if(!navigator.contacts?.select){alert('La selezione dalla rubrica non è supportata da questo browser. Puoi inserire il numero manualmente.');return;}
+ if(window.GeniaNative && typeof window.GeniaNative.pickBirthdayContact==='function'){
+  window.GeniaNative.pickBirthdayContact();
+  return;
+ }
+ if(!navigator.contacts?.select){alert('La selezione della rubrica non è disponibile in questo browser. Puoi inserire il numero manualmente.');return;}
  try{const contacts=await navigator.contacts.select(['name','tel'],{multiple:false});if(contacts?.length){$('birthdayFirstName').value=contacts[0].name?.[0]||'';$('birthdayPhone').value=contacts[0].tel?.[0]||'';}}
- catch(err){if(err.name!=='AbortError')alert('Non è stato possibile leggere il contatto. Inserisci il numero manualmente.');}
+ catch(err){if(err.name!=='AbortError')alert('Non è stato possibile selezionare il contatto. Inserisci il numero manualmente.');}
 });
 let editingEventId=null;
 function eventEndTime(ev){const start=Number((ev.time||'09:00').slice(0,2))*60+Number((ev.time||'09:00').slice(3,5));const end=(start+eventDuration(ev))%1440;return String(Math.floor(end/60)).padStart(2,'0')+':'+String(end%60).padStart(2,'0');}
