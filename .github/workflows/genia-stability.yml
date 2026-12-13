@@ -11,6 +11,7 @@ on:
       - 'manifest.webmanifest'
       - 'android-widget/**'
       - 'scripts/**'
+      - 'supabase/**'
       - '.github/workflows/**'
   push:
     branches: [main]
@@ -59,3 +60,19 @@ jobs:
           gradle-version: '8.11.1'
       - name: Compile Android application
         run: gradle -p android-widget :app:compileDebugJavaWithJavac
+
+  supabase-edge-check:
+    name: Supabase Edge Function type checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check all deployed Edge Functions
+        run: |
+          set -euo pipefail
+          for file in supabase/functions/*/index.ts; do
+            echo "Controllo $file"
+            deno check --no-lock "$file"
+          done
