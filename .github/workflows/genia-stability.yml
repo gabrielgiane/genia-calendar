@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'index.html'
+      - 'app.js'
       - 'sw.js'
       - 'manifest.webmanifest'
       - 'android-widget/**'
