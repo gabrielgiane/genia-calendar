@@ -829,7 +829,7 @@ async function syncGoogleCalendar(showResult=false){
 let googleAutoSyncTimer=null;
 function startGoogleAutoSync(){
  if(googleAutoSyncTimer!==null)return;
- googleAutoSyncTimer=setInterval(()=>{if(currentUser&&!document.hidden)syncGoogleCalendar(false)},5*60*1000);
+ googleAutoSyncTimer=setInterval(()=>{if(currentUser&&!document.hidden)syncGoogleCalendar(false)},15*60*1000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentUser)syncGoogleCalendar(false)});
 }
 startGoogleAutoSync();
