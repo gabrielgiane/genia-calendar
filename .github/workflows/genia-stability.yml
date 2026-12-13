@@ -1,4 +1,5 @@
 name: Genia stability checks
+# Every application change is validated before the next release.
 
 on:
   pull_request:
