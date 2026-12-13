@@ -1,0 +1,16 @@
+project_id = "imhuiwzyrucesxtdfpdj"
+
+[functions.google-calendar-sync]
+verify_jwt = true
+
+[functions.google-calendar-oauth]
+verify_jwt = false
+
+[functions.google-calendar-cleanup]
+verify_jwt = true
+
+[functions.genia-ai]
+verify_jwt = true
+
+[functions.genia-notifications]
+verify_jwt = false
