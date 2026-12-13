@@ -219,7 +219,7 @@ function startGoogleAutoSync(){
 }
 startGoogleAutoSync();
 async function cleanupGoogleDuplicatesAutomatically(accessToken){
- const cleanupKey='genia-google-cleanup-v3-'+currentUser.id;
+ const cleanupKey='genia-google-cleanup-v4-'+currentUser.id;
  try{if(localStorage.getItem(cleanupKey)==='done')return 0;}catch(_){}
  let remaining=1,totalDeleted=0,lockRetries=0;
  while(remaining>0){
