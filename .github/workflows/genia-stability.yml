@@ -27,7 +27,7 @@ permissions:
 
 concurrency:
   group: genia-stability-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   web-regression:
