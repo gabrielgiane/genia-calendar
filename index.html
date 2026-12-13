@@ -764,8 +764,16 @@ async function syncGoogleCalendar(showResult=false){
    }
    if(!response.ok||!result.ok)throw new Error(result.error||'Sincronizzazione Google non riuscita.');
    await pullCloudEvents();
+   let removedShiftCopies=0;
+   try{
+    removedShiftCopies=await cleanupGoogleDuplicatesAutomatically(session.access_token);
+   }catch(cleanupError){
+    console.warn('Genia: pulizia duplicati turni Google',cleanupError);
+    $('googleCalendarNotice').textContent='Sincronizzazione completata. Pulizia duplicati turni da completare: '+(cleanupError.message||'riprova alla prossima apertura')+'.';
+   }
    const stamp=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
-   $('googleCalendarNotice').textContent='Sincronizzato alle '+stamp+'. Importati: '+result.imported+' · Inviati a Google: '+result.uploaded+' · Aggiornati: '+(Number(result.updated_from_google||0)+Number(result.updated_in_google||0))+'.';
+   if(removedShiftCopies>0)$('googleCalendarNotice').textContent='Sincronizzato alle '+stamp+'. Eliminate '+removedShiftCopies+' copie duplicate dei turni di lavoro.';
+   else if(!String($('googleCalendarNotice').textContent||'').includes('Pulizia duplicati turni da completare'))$('googleCalendarNotice').textContent='Sincronizzato alle '+stamp+'. Importati: '+result.imported+' · Inviati a Google: '+result.uploaded+' · Aggiornati: '+(Number(result.updated_from_google||0)+Number(result.updated_in_google||0))+'.';
    $('accountStatus').textContent=currentUser.email+' · Google sincronizzato';
    if(showResult)alert('Sincronizzazione completata. Nuovi da Google: '+result.imported+'. Inviati a Google: '+result.uploaded+'. Modifiche aggiornate: '+(Number(result.updated_from_google||0)+Number(result.updated_in_google||0))+'.');
   }catch(err){
@@ -834,7 +842,7 @@ function startGoogleAutoSync(){
 }
 startGoogleAutoSync();
 async function cleanupGoogleDuplicatesAutomatically(accessToken){
- const cleanupKey='genia-google-cleanup-v1-'+currentUser.id;
+ const cleanupKey='genia-google-cleanup-v2-'+currentUser.id;
  try{if(localStorage.getItem(cleanupKey)==='done')return 0;}catch(_){}
  let remaining=1,totalDeleted=0,lockRetries=0;
  while(remaining>0){
