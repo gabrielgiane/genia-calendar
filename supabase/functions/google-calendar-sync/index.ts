@@ -58,8 +58,10 @@ function googleToLocal(ev: any) {
   return { starts_at: start, ends_at: end, all_day: allDay };
 }
 function localToGoogle(ev: any) {
-  const offsets = Array.isArray(ev.reminder_offsets)
-    ? [...new Set(ev.reminder_offsets.map(Number).filter((n: number) => Number.isInteger(n) && n >= 0 && n <= 40320))]
+  const offsets: number[] = Array.isArray(ev.reminder_offsets)
+    ? Array.from(new Set<number>((ev.reminder_offsets as unknown[])
+        .map((value: unknown) => Number(value))
+        .filter((n: number) => Number.isInteger(n) && n >= 0 && n <= 40320)))
     : [];
   const reminders = { useDefault: false, overrides: offsets.map((minutes: number) => ({ method: "popup", minutes })) };
   if (ev.all_day) {
@@ -71,14 +73,15 @@ function localToGoogle(ev: any) {
   const end = ev.ends_at ? new Date(ev.ends_at) : new Date(start.getTime() + 60 * 60000);
   return { summary: ev.title, description: ev.description || undefined, location: ev.location || undefined, start: { dateTime: start.toISOString(), timeZone: "Europe/Rome" }, end: { dateTime: end.toISOString(), timeZone: "Europe/Rome" }, reminders };
 }
-function googleReminderOffsets(ev: any, defaultReminders: any[] = []) {
-  const source = ev?.reminders?.useDefault === true
+function googleReminderOffsets(ev: any, defaultReminders: any[] = []): number[] {
+  const source: any[] = ev?.reminders?.useDefault === true
     ? defaultReminders
     : (Array.isArray(ev?.reminders?.overrides) ? ev.reminders.overrides : []);
-  return [...new Set(source
+  const offsets: number[] = source
     .filter((r: any) => r && (r.method === "popup" || r.method === "email"))
     .map((r: any) => Number(r.minutes))
-    .filter((n: number) => Number.isInteger(n) && n >= 0 && n <= 40320))].sort((a: number, b: number) => a - b);
+    .filter((n: number) => Number.isInteger(n) && n >= 0 && n <= 40320);
+  return Array.from(new Set<number>(offsets)).sort((a, b) => a - b);
 }
 function stableGoogleEventId(localEventId: string) {
   // Google Calendar event IDs accept lowercase base32hex characters only.
@@ -290,8 +293,8 @@ Deno.serve(async (req: Request) => {
       const localUpdatedAt = local?.updated_at ? new Date(local.updated_at).getTime() : 0;
       const lastLinkedSync = link?.last_synced_at ? new Date(link.last_synced_at).getTime() : 0;
       const localReminderIsNewer = !!local && local.sync_origin === "local" && localUpdatedAt > lastLinkedSync + 1000;
-      const reminderOffsets = localReminderIsNewer && Array.isArray(local?.reminder_offsets)
-        ? local.reminder_offsets
+      const reminderOffsets: number[] = localReminderIsNewer && Array.isArray(local?.reminder_offsets)
+        ? (local.reminder_offsets as number[])
         : googleOffsets;
       if (localReminderIsNewer && JSON.stringify([...reminderOffsets].sort((a: number,b: number)=>a-b)) !== JSON.stringify([...googleOffsets].sort((a: number,b: number)=>a-b))) {
         forceUploadIds.add(localId);
