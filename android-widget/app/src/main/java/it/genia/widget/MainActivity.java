@@ -3,6 +3,7 @@ package it.genia.widget;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ActivityNotFoundException;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -16,6 +17,7 @@ import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
+import android.webkit.ValueCallback;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -41,6 +43,8 @@ public class MainActivity extends Activity {
     private static final int REQUEST_AUDIO = 701;
     private static final int REQUEST_NOTIFICATIONS = 702;
     private static final int REQUEST_APP_NOTIFICATIONS = 703;
+    private static final int REQUEST_FILE_CHOOSER = 704;
+    private ValueCallback<Uri[]> pendingFileChooserCallback;
     private String pendingNativeEventId;
     private static final String APP_URL = "https://gabrielgiane.github.io/genia-calendar/";
     private WebView webView;
@@ -143,6 +147,23 @@ public class MainActivity extends Activity {
                         request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
                     else request.deny();
                 });
+            }
+            @Override public boolean onShowFileChooser(WebView view,
+                    ValueCallback<Uri[]> filePathCallback,
+                    WebChromeClient.FileChooserParams fileChooserParams) {
+                if (pendingFileChooserCallback != null) {
+                    pendingFileChooserCallback.onReceiveValue(null);
+                }
+                pendingFileChooserCallback = filePathCallback;
+                try {
+                    Intent chooserIntent = fileChooserParams.createIntent();
+                    startActivityForResult(chooserIntent, REQUEST_FILE_CHOOSER);
+                    return true;
+                } catch (RuntimeException error) {
+                    pendingFileChooserCallback = null;
+                    filePathCallback.onReceiveValue(null);
+                    return false;
+                }
             }
         });
         root.addView(webView, new FrameLayout.LayoutParams(-1,-1));
@@ -506,6 +527,23 @@ public class MainActivity extends Activity {
                 else pendingAuthCode = code;
             }
         }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQUEST_FILE_CHOOSER) {
+            if (pendingFileChooserCallback == null) {
+                super.onActivityResult(requestCode, resultCode, data);
+                return;
+            }
+            Uri[] results = null;
+            if (resultCode == RESULT_OK && data != null) {
+                results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            }
+            pendingFileChooserCallback.onReceiveValue(results);
+            pendingFileChooserCallback = null;
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override protected void onNewIntent(Intent intent) {
