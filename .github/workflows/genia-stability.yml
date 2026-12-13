@@ -18,10 +18,12 @@ on:
     branches: [main]
     paths:
       - 'index.html'
+      - 'app.js'
       - 'sw.js'
       - 'manifest.webmanifest'
       - 'android-widget/**'
       - 'scripts/**'
+      - 'supabase/**'
       - '.github/workflows/**'
   workflow_dispatch:
 
