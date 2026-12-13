@@ -1,5 +1,6 @@
 name: Genia stability checks
-# Every application change is validated before the next release.
+# Every application and backend change is validated before the next release.
+# Deno type checks cover the exact Edge Function sources stored in this repository.
 
 on:
   pull_request:
