@@ -89,8 +89,10 @@ run(["node", "--check", str(SW)])
 json.loads(MANIFEST.read_text(encoding="utf-8"))
 
 html = INDEX.read_text(encoding="utf-8")
+application = (ROOT / "app.js").read_text(encoding="utf-8")
+combined = html + application
 for marker in ("<html lang=\"it\"", "Genia AI", "geniaHandleNativeAuthCallback"):
-    if marker not in html:
+    if marker not in combined:
         raise SystemExit(f"Controllo regressione fallito: marker mancante: {marker}")
 
 print(f"OK: {len(parser.scripts)} script inline, service worker e manifest validati.")
