@@ -4,6 +4,8 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.provider.ContactsContract;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -44,6 +46,7 @@ public class MainActivity extends Activity {
     private static final int REQUEST_NOTIFICATIONS = 702;
     private static final int REQUEST_APP_NOTIFICATIONS = 703;
     private static final int REQUEST_FILE_CHOOSER = 704;
+    private static final int REQUEST_BIRTHDAY_CONTACT = 705;
     private ValueCallback<Uri[]> pendingFileChooserCallback;
     private String pendingNativeEventId;
     private static final String APP_URL = "https://gabrielgiane.github.io/genia-calendar/";
@@ -558,6 +561,30 @@ public class MainActivity extends Activity {
             pendingFileChooserCallback = null;
             return;
         }
+        if (requestCode == REQUEST_BIRTHDAY_CONTACT) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                String name = "";
+                String phone = "";
+                try (Cursor cursor = getContentResolver().query(data.getData(),
+                        new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                                ContactsContract.CommonDataKinds.Phone.NUMBER},
+                        null, null, null)) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        int nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME);
+                        int phoneIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER);
+                        if (nameIndex >= 0) name = cursor.getString(nameIndex);
+                        if (phoneIndex >= 0) phone = cursor.getString(phoneIndex);
+                    }
+                } catch (Exception error) {
+                    Toast.makeText(this, "Non riesco a leggere il contatto selezionato.", Toast.LENGTH_LONG).show();
+                }
+                if (webView != null) {
+                    webView.evaluateJavascript("if(window.geniaNativeBirthdayContact)window.geniaNativeBirthdayContact("
+                            + org.json.JSONObject.quote(name) + "," + org.json.JSONObject.quote(phone) + ");", null);
+                }
+            }
+            return;
+        }
         super.onActivityResult(requestCode, resultCode, data);
     }
 
@@ -615,6 +642,16 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 try { new CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(MainActivity.this, Uri.parse(url)); }
                 catch (Exception e) { webView.evaluateJavascript("alert('Non riesco ad aprire Google.');", null); }
+            });
+        }
+        @android.webkit.JavascriptInterface public void pickBirthdayContact() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
+                    startActivityForResult(intent, REQUEST_BIRTHDAY_CONTACT);
+                } catch (Exception error) {
+                    Toast.makeText(MainActivity.this, "Impossibile aprire la rubrica. Inserisci il numero manualmente.", Toast.LENGTH_LONG).show();
+                }
             });
         }
         @android.webkit.JavascriptInterface public void startWakeWord() {
