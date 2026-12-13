@@ -43,7 +43,7 @@ public class WakeWordService extends Service implements RecognitionListener {
     @Override public void onCreate() {
         super.onCreate();
         createChannel();
-        startForeground(NOTIFICATION_ID, notification("In ascolto di «Ciao Genia»"));
+        startForeground(NOTIFICATION_ID, notification("Avvio dell’ascolto vocale…"));
         LibVosk.setLogLevel(LogLevel.WARNINGS);
         PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
         if (power != null) {
@@ -62,17 +62,26 @@ public class WakeWordService extends Service implements RecognitionListener {
             startRecognition();
         } else if (!loading) {
             loading = true;
-            StorageService.unpack(this, "model-it", "model-it",
-                    loaded -> {
-                        model = loaded;
-                        loading = false;
-                        startRecognition();
-                    },
-                    error -> {
-                        Log.e(TAG, "Impossibile preparare il modello italiano", error);
-                        updateNotification("Errore nel caricamento del modello. Riapri Genia.");
-                        stopSelf();
-                    });
+            updateNotification("Caricamento del modello vocale italiano…");
+            try {
+                StorageService.unpack(this, "model-it", "model-it",
+                        loaded -> {
+                            model = loaded;
+                            loading = false;
+                            startRecognition();
+                        },
+                        error -> {
+                            Log.e(TAG, "Impossibile preparare il modello italiano", error);
+                            loading = false;
+                            releaseCpuWakeLock();
+                            updateNotification("Errore nel modello vocale. Apri Genia e riprova.");
+                        });
+            } catch (RuntimeException error) {
+                Log.e(TAG, "Avvio caricamento modello non riuscito", error);
+                loading = false;
+                releaseCpuWakeLock();
+                updateNotification("Caricamento modello non riuscito. Apri Genia e riprova.");
+            }
         }
         return START_STICKY;
     }
@@ -87,8 +96,8 @@ public class WakeWordService extends Service implements RecognitionListener {
             updateNotification("In ascolto di «Ciao Genia»");
         } catch (Exception error) {
             Log.e(TAG, "Avvio riconoscimento non riuscito", error);
-            updateNotification("Non riesco ad avviare il microfono. Riapri Genia.");
-            stopSelf();
+            releaseCpuWakeLock();
+            updateNotification("Non riesco ad avviare il microfono. Apri Genia e riprova.");
         }
     }
 
@@ -127,7 +136,10 @@ public class WakeWordService extends Service implements RecognitionListener {
             updateNotification("Ascolto in ripristino…");
             releaseSpeechService();
             if (retryCount++ < 5) handler.postDelayed(this::startRecognition, 1800);
-            else { updateNotification("Ascolto interrotto. Apri Genia e riattivalo."); stopSelf(); }
+            else {
+                releaseCpuWakeLock();
+                updateNotification("Ascolto interrotto per un errore. Apri Genia e riattivalo.");
+            }
         }
     }
     @Override public void onTimeout() {
@@ -135,6 +147,10 @@ public class WakeWordService extends Service implements RecognitionListener {
             releaseSpeechService();
             handler.postDelayed(this::startRecognition, 350);
         }
+    }
+
+    private void releaseCpuWakeLock() {
+        if (cpuWakeLock != null && cpuWakeLock.isHeld()) cpuWakeLock.release();
     }
 
     private void releaseSpeechService() {
@@ -179,7 +195,7 @@ public class WakeWordService extends Service implements RecognitionListener {
     @Override public void onDestroy() {
         handler.removeCallbacksAndMessages(null);
         releaseSpeechService();
-        if (cpuWakeLock != null && cpuWakeLock.isHeld()) cpuWakeLock.release();
+        releaseCpuWakeLock();
         if (model != null) {
             model.close();
             model = null;
