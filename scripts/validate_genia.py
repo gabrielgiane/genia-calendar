@@ -6,6 +6,7 @@ checks run in GitHub Actions without installing application dependencies.
 """
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import urlsplit, unquote
 import json
 import subprocess
 import tempfile
@@ -22,6 +23,7 @@ class ScriptExtractor(HTMLParser):
         self.external = False
         self.parts = []
         self.scripts = []
+        self.local_scripts = []
         self.errors = []
 
     def handle_starttag(self, tag, attrs):
@@ -32,6 +34,11 @@ class ScriptExtractor(HTMLParser):
         attrs = dict(attrs)
         self.in_script = True
         self.external = bool(attrs.get("src"))
+        if self.external:
+            src = attrs.get("src", "")
+            parsed = urlsplit(src)
+            if not parsed.scheme and not parsed.netloc and src and not src.startswith("/"):
+                self.local_scripts.append(unquote(parsed.path))
         self.parts = []
 
     def handle_data(self, data):
@@ -50,7 +57,7 @@ class ScriptExtractor(HTMLParser):
 def run(command):
     subprocess.run(command, check=True, cwd=ROOT)
 
-for required in (INDEX, SW, MANIFEST):
+for required in (INDEX, SW, MANIFEST, ROOT / "app.js"):
     if not required.is_file():
         raise SystemExit(f"File obbligatorio mancante: {required.relative_to(ROOT)}")
 
@@ -71,6 +78,12 @@ with tempfile.TemporaryDirectory(prefix="genia-check-") as tmp:
         target = Path(tmp) / f"inline-{number}.js"
         target.write_text(source, encoding="utf-8")
         run(["node", "--check", str(target)])
+
+for relative in parser.local_scripts:
+    target = (ROOT / relative).resolve()
+    if ROOT.resolve() not in target.parents or not target.is_file():
+        raise SystemExit(f"Script locale mancante o fuori progetto: {relative}")
+    run(["node", "--check", str(target)])
 
 run(["node", "--check", str(SW)])
 json.loads(MANIFEST.read_text(encoding="utf-8"))
