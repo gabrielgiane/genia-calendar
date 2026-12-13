@@ -1,0 +1,1635 @@
+/* Genia AI — codice applicativo principale.
+ * Estratto senza modifiche funzionali da index.html per consentire
+ * controlli automatici e una futura suddivisione in moduli indipendenti.
+ */
+
+
+const colors=['#5276c7','#2f8b68','#a16bc1','#d28a43','#d36d82','#4d9ca5'];
+const today=new Date(); let view=new Date(today.getFullYear(),today.getMonth(),1); let selected=iso(today);
+function readLocal(key,fallback){
+ try{const raw=localStorage.getItem(key);return raw===null?fallback:JSON.parse(raw)}
+ catch(err){console.warn('Genia: archivio locale non leggibile',key,err);return fallback}
+}
+let calendars=readLocal('genia_calendars',null)||[{id:'personal',name:'Google Calendar',color:colors[0]},{id:'work',name:'Lavoro',color:colors[1]},{id:'family',name:'Famiglia',color:colors[2]}];
+let events=readLocal('genia_events',[]);
+let birthdays=readLocal('genia_birthdays',[]);
+if(!Array.isArray(birthdays))birthdays=[];
+if(!Array.isArray(calendars)||!calendars.length)calendars=[{id:'personal',name:'Google Calendar',color:colors[0]},{id:'work',name:'Lavoro',color:colors[1]},{id:'family',name:'Famiglia',color:colors[2]}];
+// Rinomina il calendario personale già esistente senza modificarne ID, eventi o collegamenti Google.
+const personalCalendar=calendars.find(c=>c.id==='personal');
+if(personalCalendar&&personalCalendar.name==='Personale'){personalCalendar.name='Google Calendar';try{localStorage.setItem('genia_calendars',JSON.stringify(calendars))}catch(err){console.warn('Genia: impossibile salvare il nome del calendario',err)}}
+if(!Array.isArray(events))events=[];
+// Calendario dedicato alle festività nazionali, generate per anno e non inviate a Google.
+if(!calendars.some(c=>c.id==='holidays'))calendars.push({id:'holidays',name:'Festività',color:'#c58b45'});
+if(!calendars.some(c=>c.id==='birthdays'))calendars.push({id:'birthdays',name:'Compleanni',color:'#d36d82',builtIn:true});
+let visible=new Set(calendars.map(c=>c.id));
+const $=id=>document.getElementById(id);
+// Il pulsante offline viene collegato subito, prima di inizializzare i servizi online.
+const SUPABASE_URL='https://imhuiwzyrucesxtdfpdj.supabase.co';
+const SUPABASE_KEY='sb_publishable_KWs1lgQsVTlfqXEEYu9xuA_evK10WO7';
+let supabaseClient=null;
+try{if(window.supabase&&typeof window.supabase.createClient==='function'){const nativeOAuthReturn=new URLSearchParams(window.location.search).get('nativeAuth')==='1';supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:!nativeOAuthReturn}})}}
+catch(err){console.warn('Genia: accesso cloud non disponibile',err)}
+const supabaseAvailable=!!supabaseClient;
+window.geniaHandleNativeAuthCallback=async function(code){
+ if(!supabaseClient)throw new Error('Servizio di accesso non disponibile.');
+ const {data,error}=await supabaseClient.auth.exchangeCodeForSession(code);
+ if(error)throw error;
+ if(!data.session)throw new Error('Google ha risposto, ma Genia non ha ricevuto una sessione valida. Riprova l’accesso.');
+ showApp(data.session.user);
+};
+if(window.__geniaPendingAuthCode){
+ const code=window.__geniaPendingAuthCode;delete window.__geniaPendingAuthCode;
+ window.geniaHandleNativeAuthCallback(code).catch(err=>{console.error('Genia accesso Google:',err);authMessage('Accesso Google non completato: '+(err.message||'errore di sessione'));});
+}
+let currentUser=null;
+let notificationPreferences={event_notifications_enabled:true,birthday_notifications_enabled:true,daily_summary_enabled:false,daily_summary_time:"08:00:00",daily_summary_days:[1,2,3,4,5,6,7]};
+function authMessage(message){$('authError').textContent=message||''}
+let cloudSyncBusy=false, cloudSyncPending=false, cloudSyncPendingEventIds=new Set(), cloudUserId=null;
+function localDateTime(date,time){
+ const parts=String(date||'').split('-').map(Number);
+ const hm=String(time||'00:00').split(':').map(Number);
+ return new Date(parts[0],(parts[1]||1)-1,parts[2]||1,hm[0]||0,hm[1]||0).toISOString();
+}
+function cloudLocalDate(isoValue){
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(isoValue));
+ const v=Object.fromEntries(parts.map(p=>[p.type,p.value]));
+ return {date:v.year+'-'+v.month+'-'+v.day,time:v.hour+':'+v.minute};
+}
+async function fetchAllCloudEvents(columns='*',orderBy='starts_at'){
+ const rows=[];const pageSize=1000;
+ for(let from=0;;from+=pageSize){
+  let query=supabaseClient.from('events').select(columns);
+  if(orderBy)query=query.order(orderBy);
+  const {data,error}=await query.range(from,from+pageSize-1);
+  if(error)throw error;
+  rows.push(...(data||[]));
+  if(!data||data.length<pageSize)break;
+ }
+ return rows;
+}
+function dedupeLocalEvents(list,preferredCloudIds=new Set()){
+ const unique=new Map();
+ for(const ev of list){
+  // Le copie dello stesso impegno possono avere ID cloud diversi o metadati
+  // locali non identici: la chiave visibile usa calendario, titolo, giorno e ora.
+  const key=JSON.stringify([
+   String(ev.calendarId||''),String(ev.title||'').trim().toLocaleLowerCase('it-IT'),
+   String(ev.date||''),ev.allDay?'all-day':String(ev.time||''),
+   !!ev.allDay
+  ]);
+  const old=unique.get(key);
+  if(!old){unique.set(key,ev);continue;}
+  const oldPreferred=old.cloudId&&preferredCloudIds.has(old.cloudId);
+  const newPreferred=ev.cloudId&&preferredCloudIds.has(ev.cloudId);
+  // Conserva una sola copia e privilegia quella collegata a un record cloud.
+  if(newPreferred&&!oldPreferred){unique.set(key,ev);continue;}
+  if(!old.cloudId&&ev.cloudId)old.cloudId=ev.cloudId;
+  if((!old.notes||old.notes==='')&&ev.notes)old.notes=ev.notes;
+  if((!old.durationMinutes||old.durationMinutes===60)&&ev.durationMinutes)old.durationMinutes=ev.durationMinutes;
+  if(!old.endDate&&ev.endDate)old.endDate=ev.endDate;
+ }
+ return Array.from(unique.values());
+}
+// Pulisce subito l'archivio locale prima del primo render e prima della sincronizzazione.
+events=dedupeLocalEvents(events);
+try{localStorage.setItem('genia_events',JSON.stringify(events));}catch(err){console.warn('Genia: impossibile salvare la pulizia locale',err)}
+async function pullCloudEvents(){
+ const allEvents=await fetchAllCloudEvents('*','starts_at');
+ const allowedIds=new Set(calendars.map(c=>c.cloudId).filter(Boolean));
+ const remoteEvents=(allEvents||[]).filter(x=>allowedIds.has(x.calendar_id));
+ const remoteIds=new Set(remoteEvents.map(x=>x.id));
+ events=events.filter(e=>!e.cloudId||!allowedIds.has(calendars.find(c=>c.id===e.calendarId)?.cloudId)||remoteIds.has(e.cloudId));
+ for(const ev of remoteEvents){
+  const c=calendars.find(x=>x.cloudId===ev.calendar_id);
+  if(!c)continue;
+  const dt=cloudLocalDate(ev.starts_at);
+  const existing=events.find(x=>x.cloudId===ev.id);
+  const duration=ev.ends_at?Math.max(5,Math.round((new Date(ev.ends_at)-new Date(ev.starts_at))/60000)):60;
+  const item={id:ev.id,cloudId:ev.id,title:ev.title,date:dt.date,time:ev.all_day?'':dt.time,durationMinutes:duration,allDay:!!ev.all_day,endDate:ev.ends_at?cloudLocalDate(ev.ends_at).date:null,calendarId:c.id,notes:ev.description||'',reminderOffsets:Array.isArray(ev.reminder_offsets)?ev.reminder_offsets:[]};
+  if(existing)Object.assign(existing,item);else events.push(item);
+ }
+ events=dedupeLocalEvents(events,remoteIds);
+ localStorage.setItem('genia_events',JSON.stringify(events));
+ syncNativeReminders();
+ render();
+}
+let googleSyncBusy=false;
+const googleSyncLockOwner=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random());
+async function syncGoogleCalendar(showResult=false){
+ if(!currentUser||!supabaseClient||googleSyncBusy)return;
+ googleSyncBusy=true;
+ const btn=$('googleSyncBtn');
+ if(btn){btn.disabled=true;btn.textContent='Sincronizzazione…';}
+ const runSync=async()=>{
+  try{
+   $('googleCalendarNotice').textContent='Sincronizzazione Google in corso…';
+   const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
+   if(sessionError||!session?.access_token)throw new Error('Sessione Genia non valida. Accedi nuovamente.');
+   // La sincronizzazione non deve mai cancellare eventi Google in automatico.
+   const response=await fetch(SUPABASE_URL+'/functions/v1/google-calendar-sync',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},
+    body:JSON.stringify({})
+   });
+   const result=await response.json().catch(()=>({}));
+   if(response.status===409){
+    const busy=String(result.error||'').toLocaleLowerCase('it-IT').includes('già in corso');
+    $('googleCalendarNotice').textContent=busy?'Sincronizzazione Google già in corso. Attendi qualche minuto.':'Google non è collegato. Premi “Collega Google Calendar”.';
+    if(showResult&&busy)alert('La sincronizzazione è già in corso. Non avvio un secondo invio.');
+    return;
+   }
+   if(!response.ok||!result.ok)throw new Error(result.error||'Sincronizzazione Google non riuscita.');
+   await pullCloudEvents();
+   let removedShiftCopies=0;
+   try{
+    removedShiftCopies=await cleanupGoogleDuplicatesAutomatically(session.access_token);
+   }catch(cleanupError){
+    console.warn('Genia: pulizia duplicati turni Google',cleanupError);
+    $('googleCalendarNotice').textContent='Sincronizzazione completata. Pulizia duplicati turni da completare: '+(cleanupError.message||'riprova alla prossima apertura')+'.';
+   }
+   const stamp=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+   if(removedShiftCopies>0)$('googleCalendarNotice').textContent='Sincronizzato alle '+stamp+'. Eliminate '+removedShiftCopies+' copie duplicate dei turni di lavoro.';
+   else if(!String($('googleCalendarNotice').textContent||'').includes('Pulizia duplicati turni da completare'))$('googleCalendarNotice').textContent='Sincronizzato alle '+stamp+'. Importati: '+result.imported+' · Inviati a Google: '+result.uploaded+' · Aggiornati: '+(Number(result.updated_from_google||0)+Number(result.updated_in_google||0))+'.';
+   $('accountStatus').textContent=currentUser.email+' · Google sincronizzato';
+   if(showResult)alert('Sincronizzazione completata. Nuovi da Google: '+result.imported+'. Inviati a Google: '+result.uploaded+'. Modifiche aggiornate: '+(Number(result.updated_from_google||0)+Number(result.updated_in_google||0))+'.');
+  }catch(err){
+   $('googleCalendarNotice').textContent='Errore sincronizzazione: '+(err.message||'riprova più tardi');
+   console.error('Genia Google sync:',err);
+   if(showResult)alert(err.message||'Errore durante la sincronizzazione Google.');
+  }
+ };
+ const lockName='genia-google-sync-'+currentUser.id;
+ try{
+  if(navigator.locks&&navigator.locks.request){
+   await navigator.locks.request(lockName,{mode:'exclusive',ifAvailable:true},async lock=>{
+    if(!lock){
+     $('googleCalendarNotice').textContent='Sincronizzazione già avviata da un’altra finestra di Genia.';
+     if(showResult)alert('Genia sta già sincronizzando da un’altra finestra o dall’app installata. Attendi il completamento.');
+     return;
+    }
+    await runSync();
+   });
+  }else{
+   const storageKey='genia-google-sync-lock-'+currentUser.id;
+   const now=Date.now();
+   let existing=null;
+   try{existing=JSON.parse(localStorage.getItem(storageKey)||'null')}catch(_){}
+   if(existing&&existing.expires>now&&existing.owner!==googleSyncLockOwner){
+    $('googleCalendarNotice').textContent='Sincronizzazione già avviata da un’altra finestra di Genia.';
+    if(showResult)alert('Genia sta già sincronizzando da un’altra finestra o dall’app installata. Attendi il completamento.');
+    return;
+   }
+   const writeLease=()=>localStorage.setItem(storageKey,JSON.stringify({owner:googleSyncLockOwner,expires:Date.now()+9*60*1000}));
+   writeLease();
+   const confirmed=JSON.parse(localStorage.getItem(storageKey)||'null');
+   if(confirmed?.owner!==googleSyncLockOwner){
+    $('googleCalendarNotice').textContent='Sincronizzazione già avviata da un’altra finestra di Genia.';
+    return;
+   }
+   const heartbeat=setInterval(()=>{
+    try{
+     const lease=JSON.parse(localStorage.getItem(storageKey)||'null');
+     if(lease?.owner===googleSyncLockOwner)writeLease();
+    }catch(_){}
+   },60000);
+   try{await runSync();}
+   finally{
+    clearInterval(heartbeat);
+    try{
+     const lease=JSON.parse(localStorage.getItem(storageKey)||'null');
+     if(lease?.owner===googleSyncLockOwner)localStorage.removeItem(storageKey);
+    }catch(_){}
+   }
+  }
+ }catch(err){
+  console.error('Genia lock sincronizzazione:',err);
+  $('googleCalendarNotice').textContent='Errore sincronizzazione: '+(err.message||'riprova più tardi');
+ }finally{
+  googleSyncBusy=false;
+  if(btn){btn.disabled=false;btn.textContent='Sincronizza ora';}
+ }
+}
+// Aggiorna anche gli eventi creati su Google mentre Genia è aperta.
+let googleAutoSyncTimer=null;
+function startGoogleAutoSync(){
+ if(googleAutoSyncTimer!==null)return;
+ googleAutoSyncTimer=setInterval(()=>{if(currentUser&&!document.hidden)syncGoogleCalendar(false)},15*60*1000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentUser)syncGoogleCalendar(false)});
+}
+startGoogleAutoSync();
+async function cleanupGoogleDuplicatesAutomatically(accessToken){
+ const cleanupKey='genia-google-cleanup-v2-'+currentUser.id;
+ try{if(localStorage.getItem(cleanupKey)==='done')return 0;}catch(_){}
+ let remaining=1,totalDeleted=0,lockRetries=0;
+ while(remaining>0){
+  const response=await fetch(SUPABASE_URL+'/functions/v1/google-calendar-cleanup',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken,'apikey':SUPABASE_KEY},
+   body:JSON.stringify({batch_size:1200})
+  });
+  const result=await response.json().catch(()=>({}));
+  if(response.status===409){
+   lockRetries++;
+   if(lockRetries>24)throw new Error('Un’altra sincronizzazione sta usando Google Calendar. Riprova tra qualche minuto.');
+   $('googleCalendarNotice').textContent='Sto completando in automatico il controllo dei duplicati Google…';
+   await new Promise(resolve=>setTimeout(resolve,5000));
+   continue;
+  }
+  if(!response.ok||!result.ok)throw new Error(result.error||'Controllo automatico dei duplicati non riuscito.');
+  lockRetries=0;
+  totalDeleted+=Number(result.deleted||0);
+  remaining=Number(result.remaining||0);
+  if(totalDeleted||remaining){
+   $('googleCalendarNotice').textContent='Pulizia automatica Google: eliminate '+totalDeleted+' copie duplicate. Controllo residui: '+remaining+'.';
+  }
+  if(Number(result.failed||0)>0)throw new Error('Google non ha consentito di eliminare '+result.failed+' copie duplicate.');
+  if(remaining>0&&Number(result.deleted||0)===0)throw new Error('La pulizia automatica non sta avanzando. Riproverò alla prossima sincronizzazione.');
+ }
+ try{localStorage.setItem(cleanupKey,'done');}catch(_){}
+ return totalDeleted;
+}
+async function syncLocalToCloud(eventIds=null){
+ if(!currentUser)return;
+ const targeted=Array.isArray(eventIds);
+ const targetIds=targeted?new Set(eventIds.map(String)):null;
+ if(cloudSyncBusy){if(targeted){for(const id of targetIds)cloudSyncPendingEventIds.add(id);}else cloudSyncPending=true;return;}
+ cloudSyncBusy=true;
+ let rerun=false;
+ try{
+  const {data:remoteCals,error:calErr}=await supabaseClient.from('calendars').select('*');
+  if(calErr)throw calErr;
+  for(const remote of (remoteCals||[])){
+   if(!calendars.some(c=>c.cloudId===remote.id||c.name.toLocaleLowerCase('it-IT')===remote.name.toLocaleLowerCase('it-IT'))){
+    calendars.push({id:remote.id,cloudId:remote.id,name:remote.name,color:remote.color||colors[calendars.length%colors.length]});
+   }
+  }
+  const remoteByName=new Map((remoteCals||[]).map(c=>[c.name.toLocaleLowerCase('it-IT'),c]));
+  for(const c of calendars){
+   if(c.id==='birthdays')continue;
+   let remote=c.cloudId?(remoteCals||[]).find(x=>x.id===c.cloudId):null;
+   if(!remote)remote=remoteByName.get(c.name.toLocaleLowerCase('it-IT'));
+   if(!remote){
+    const {data,error}=await supabaseClient.from('calendars').insert({name:c.name,owner_id:currentUser.id,color:c.color,is_personal:c.id==='personal',description:null}).select().single();
+    if(error)throw error; remote=data; remoteByName.set(c.name.toLocaleLowerCase('it-IT'),remote);
+   }else if(remote.name!==c.name||remote.color!==c.color){
+    const {data,error}=await supabaseClient.from('calendars').update({name:c.name,color:c.color}).eq('id',remote.id).select().single();
+    if(error)throw error; remote=data;
+   }
+   c.cloudId=remote.id;
+  }
+  // Anche gli invii mirati leggono tutti gli eventi cloud: se l'ID locale
+  // non è ancora collegato (o è andato perso), il confronto per impronta
+  // recupera l'evento esistente invece di inserirne una seconda copia.
+  const cloudRows=await fetchAllCloudEvents('id,calendar_id,title,starts_at,ends_at,reminder_offsets');
+  const remoteById=new Map((cloudRows||[]).map(x=>[x.id,x]));
+  const fingerprint=(calendarId,title,start,end)=>[calendarId,title||'',start||'',end||''].join('|');
+  const remoteByFingerprint=new Map();
+  for(const x of (cloudRows||[])){
+   const key=fingerprint(x.calendar_id,x.title,x.starts_at,x.ends_at);
+   if(!remoteByFingerprint.has(key))remoteByFingerprint.set(key,x);
+  }
+  const eventsToSync=targeted?events.filter(e=>targetIds.has(String(e.id))):events;
+  for(const e of eventsToSync){
+   const c=calendars.find(x=>x.id===e.calendarId);
+   if(!c?.cloudId)continue;
+   const start=localDateTime(e.date,e.allDay?'00:00':e.time);
+   const duration=Math.max(5,Math.min(1440,Number(e.durationMinutes)||60));
+   let end;
+   if(e.allDay){
+    const next=new Date((e.endDate||e.date)+'T12:00:00');
+    if(!e.endDate)next.setDate(next.getDate()+1);
+    const endDate=[next.getFullYear(),String(next.getMonth()+1).padStart(2,'0'),String(next.getDate()).padStart(2,'0')].join('-');
+    end=localDateTime(endDate,'00:00');
+   }else end=new Date(new Date(start).getTime()+duration*60000).toISOString();
+   const reminderOffsets=Array.isArray(e.reminderOffsets)?[...new Set(e.reminderOffsets.map(Number).filter(x=>Number.isInteger(x)&&x>=0&&x<=40320))]:[];
+   const row={calendar_id:c.cloudId,created_by:currentUser.id,title:e.title,description:e.notes||null,starts_at:start,ends_at:end,timezone:'Europe/Rome',all_day:!!e.allDay,reminder_offsets:reminderOffsets};
+   let existing=e.cloudId?remoteById.get(e.cloudId):null;
+   if(e.cloudId&&!existing)e.cloudId=null;
+   if(!e.cloudId){
+    existing=remoteByFingerprint.get(fingerprint(c.cloudId,e.title,start,end));
+    if(existing)e.cloudId=existing.id;
+   }
+   const oldReminderSignature=existing?JSON.stringify([existing.starts_at,existing.reminder_offsets||[]]):'';
+   let result;
+   if(e.cloudId&&existing){
+    result=await supabaseClient.from('events').update(row).eq('id',e.cloudId).select().single();
+   }else if(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(e.id||''))){
+    // The local UUID is also the cloud primary key: retries or two open tabs
+    // cannot insert a second cloud row for the same Genia event.
+    row.id=String(e.id);
+    result=await supabaseClient.from('events').upsert(row,{onConflict:'id'}).select().single();
+   }else{
+    result=await supabaseClient.from('events').insert(row).select().single();
+   }
+   if(result.error)throw result.error;
+   e.cloudId=result.data.id;
+   const newReminderSignature=JSON.stringify([start,reminderOffsets]);
+   if(oldReminderSignature!==newReminderSignature){
+    const {error:deleteReminderError}=await supabaseClient.from('reminders').delete().eq('event_id',e.cloudId).is('delivered_at',null);
+    if(deleteReminderError)throw deleteReminderError;
+    const reminderRows=reminderOffsets.map(offset=>({event_id:e.cloudId,user_id:currentUser.id,remind_at:new Date(new Date(start).getTime()-offset*60000).toISOString()}));
+    if(reminderRows.length){
+     const {error:insertReminderError}=await supabaseClient.from('reminders').upsert(reminderRows,{onConflict:'event_id,user_id,remind_at',ignoreDuplicates:true});
+     if(insertReminderError)throw insertReminderError;
+    }
+   }
+   remoteById.set(result.data.id,result.data);
+   remoteByFingerprint.set(fingerprint(c.cloudId,e.title,start,end),result.data);
+   // Salva subito il collegamento cloud: se la fase promemoria fallisce, il retry aggiorna
+   // lo stesso impegno invece di crearne un duplicato.
+   localStorage.setItem('genia_events',JSON.stringify(events));
+  }
+  localStorage.setItem('genia_calendars',JSON.stringify(calendars));
+  localStorage.setItem('genia_events',JSON.stringify(events));
+  if(!targeted)await pullCloudEvents();
+  $('accountStatus').textContent=currentUser.email+' · sincronizzato';
+ }catch(err){
+  try{localStorage.setItem('genia_events',JSON.stringify(events));}catch(storageError){console.warn('Genia: impossibile salvare i collegamenti cloud',storageError);}
+  $('accountStatus').textContent=currentUser.email+' · errore sincronizzazione';
+  console.error('Genia cloud sync:',err);
+ }finally{
+  cloudSyncBusy=false;
+  if(cloudSyncPending && currentUser){cloudSyncPending=false;rerun=true;}
+ }
+ const queuedEventIds=Array.from(cloudSyncPendingEventIds);cloudSyncPendingEventIds.clear();
+ if(queuedEventIds.length&&currentUser){await syncLocalToCloud(queuedEventIds);return;}
+ if(rerun&&currentUser){await syncLocalToCloud();return;}
+ // Dopo aver salvato anche un singolo evento nel cloud, avvia subito Google.
+ if(currentUser)await syncGoogleCalendar(false);
+}
+async function bootstrapCloud(user){
+ if(!user || cloudUserId===user.id)return;
+ const {error}=await supabaseClient.from('profiles').upsert({id:user.id,display_name:user.email},{onConflict:'id'});
+ if(error){$('accountStatus').textContent=user.email+' · errore profilo';console.error('Genia profile:',error);return;}
+ cloudUserId=user.id;
+ await syncLocalToCloud();
+ openNotificationEventFromUrl();
+ await loadCloudBirthdays();
+  await loadNotificationSettings();
+}
+function showApp(user){
+ currentUser=user||null;
+ loadGeniaAIHistory();
+ birthdays=readLocal(currentUser?'genia_birthdays_'+currentUser.id:'genia_birthdays',[]);
+ if(!Array.isArray(birthdays))birthdays=[];
+ if(currentUser)bootstrapCloud(currentUser);
+ $('authScreen').hidden=true;
+ $('appMain').hidden=false;
+ $('accountStatus').textContent=user?user.email:'Modalità offline';
+ $('logoutBtn').hidden=!user;
+ try{render();syncNativeReminders();$('eventDate').value=selected;if(!currentUser)openNotificationEventFromUrl()}catch(err){console.error('Genia: apertura calendario',err)}
+}
+async function handleAuth(mode){
+ authMessage('');
+ if(!supabaseClient){authMessage('Il servizio di accesso non è disponibile in questo momento. Puoi comunque usare Genia con “Continua in modalità offline”.');return;}
+ const email=$('authEmail').value.trim(), password=$('authPassword').value;
+ if(!email||!password){authMessage('Inserisci email e password.');return}
+ if(password.length<6){authMessage('La password deve contenere almeno 6 caratteri.');return}
+ $('loginBtn').disabled=$('signupBtn').disabled=true;
+ try{
+  const result=mode==='signup'
+   ? await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:'https://gabrielgiane.github.io/genia-calendar/'}})
+   : await supabaseClient.auth.signInWithPassword({email,password});
+  if(result.error)throw result.error;
+  if(mode==='signup'&&!result.data.session){
+   authMessage('Account creato. Cerca nella posta un messaggio con mittente “Supabase Auth”, aprilo e conferma l’indirizzo per attivare Genia. Controlla anche Spam o Posta indesiderata.');
+   return;
+  }
+  if(result.data.user){
+   await supabaseClient.from('profiles').upsert({id:result.data.user.id,display_name:result.data.user.email},{onConflict:'id'});
+   showApp(result.data.user);
+  }
+ }catch(err){authMessage(err.message||'Non è stato possibile completare l’accesso.')}
+ finally{$('loginBtn').disabled=$('signupBtn').disabled=false}
+}
+$('togglePassword').addEventListener('click',()=>{
+   const field=$('authPassword'),show=field.type==='password';
+   field.type=show?'text':'password';
+   $('togglePassword').textContent=show?'Nascondi':'Mostra';
+   $('togglePassword').setAttribute('aria-label',show?'Nascondi password':'Mostra password');
+   $('togglePassword').setAttribute('aria-pressed',String(show));
+   field.focus();
+ });
+ $('loginBtn').addEventListener('click',()=>handleAuth('login'));
+$('googleLoginBtn').addEventListener('click',async()=>{
+ if(!supabaseClient){authMessage('Il servizio di accesso non è disponibile. Riprova più tardi.');return;}
+ const btn=$('googleLoginBtn');
+ btn.disabled=true;btn.textContent='Apertura Google…';authMessage('');
+ try{
+  const nativeApp=!!window.GeniaNative;
+  const {data,error}=await supabaseClient.auth.signInWithOAuth({
+   provider:'google',
+   options:{
+    redirectTo:nativeApp?'https://gabrielgiane.github.io/genia-calendar/?nativeAuth=1':'https://gabrielgiane.github.io/genia-calendar/',
+    ...(nativeApp?{skipBrowserRedirect:true}:{})
+   }
+  });
+  if(error)throw error;
+  if(nativeApp){
+   if(!data?.url)throw new Error('Non è stato possibile avviare l’accesso Google.');
+   window.GeniaNative.openAuthUrl(data.url);
+  }
+ }catch(err){
+  authMessage(err.message||'Accesso con Google non riuscito.');
+  btn.disabled=false;btn.textContent='Accedi con Google';
+ }
+});
+$('signupBtn').addEventListener('click',()=>handleAuth('signup'));
+$('offlineBtn').addEventListener('click',()=>showApp(null));
+$('googleConnectBtn').addEventListener('click',async()=>{
+ if(!currentUser || !supabaseClient){alert('Accedi prima a Genia con il tuo account.');return;}
+ const btn=$('googleConnectBtn');
+ btn.disabled=true;btn.textContent='Connessione in corso…';
+ try{
+  const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
+  if(sessionError||!session?.access_token)throw new Error('Sessione Genia non valida. Esci e accedi di nuovo.');
+  const response=await fetch(SUPABASE_URL+'/functions/v1/google-calendar-oauth',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},
+   body:JSON.stringify({})
+  });
+  const result=await response.json();
+  if(!response.ok||!result.url)throw new Error(result.error||'Non è stato possibile avviare il collegamento Google.');
+  if(window.GeniaNative)window.GeniaNative.openExternal(result.url);else window.location.href=result.url;
+ }catch(err){
+  alert(err.message||'Errore durante il collegamento a Google Calendar.');
+  btn.disabled=false;btn.textContent='Collega Google Calendar';
+ }
+});
+$('openWorkShiftForm').addEventListener('click',()=>{
+ const form=$('workShiftForm');form.hidden=!form.hidden;
+ if(!form.hidden){const today=new Date();const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');$('workShiftStartDate').value=iso(today);$('workShiftEndDate').value=iso(today);$('workShiftCalendar').innerHTML=calendars.filter(c=>!['holidays','birthdays'].includes(c.id)).map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');}
+});
+$('cancelWorkShiftForm').addEventListener('click',()=>{$('workShiftForm').hidden=true;$('workShiftStatus').textContent='';});
+$('workShiftRest').addEventListener('change',()=>{$('workShiftHours').hidden=$('workShiftRest').checked;});
+$('workShiftForm').addEventListener('submit',e=>{
+ e.preventDefault();
+ const title=$('workShiftTitle').value.trim(),from=$('workShiftStartDate').value,to=$('workShiftEndDate').value;
+ const days=[...document.querySelectorAll('[data-work-day]:checked')].map(x=>Number(x.dataset.workDay));
+ const rest=$('workShiftRest').checked,calendarId=$('workShiftCalendar').value;
+ if(!title||!from||!to||to<from||!days.length||!calendarId){$('workShiftStatus').textContent='Controlla nome, periodo, calendario e giorni selezionati.';return;}
+ const startTime=$('workShiftFrom').value,endTime=$('workShiftTo').value;
+ if(!rest&&(!startTime||!endTime||startTime===endTime)){$('workShiftStatus').textContent='Inserisci un orario di entrata e uno di uscita diversi.';return;}
+ const start=new Date(from+'T12:00:00'),end=new Date(to+'T12:00:00');
+ const count=Math.round((end-start)/86400000)+1;
+ if(count>366){$('workShiftStatus').textContent='Puoi aggiungere al massimo un anno alla volta.';return;}
+ const added=[],existing=new Set(events.map(x=>[x.date,x.title,x.time||'',x.calendarId].join('|')));
+ for(let i=0;i<count;i++){
+  const d=new Date(start);d.setDate(d.getDate()+i);if(!days.includes(d.getDay()))continue;
+  const date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+  const eventTitle=rest?'Riposo':title,time=rest?'':startTime;
+  const key=[date,eventTitle,time,calendarId].join('|');if(existing.has(key))continue;
+  const duration=rest?1440:(()=>{const a=Number(startTime.slice(0,2))*60+Number(startTime.slice(3,5)),b=Number(endTime.slice(0,2))*60+Number(endTime.slice(3,5));return (b-a+1440)%1440;})();
+  const item={id:(crypto.randomUUID&&crypto.randomUUID())||String(Date.now()+i),cloudId:null,title:eventTitle,date,time,durationMinutes:duration,allDay:rest,endDate:null,calendarId,notes:'Turno aggiunto tramite selezione turni',reminderOffsets:rest?[]:[60]};
+  events.push(item);added.push(item);existing.add(key);
+ }
+ if(!added.length){$('workShiftStatus').textContent='Non ho trovato nuovi giorni da aggiungere: potrebbero essere già presenti.';return;}
+ const ids=added.map(x=>x.id);save(ids);selected=added[0].date;view=new Date(selected+'T12:00:00');view.setDate(1);render();
+ $('workShiftStatus').textContent=added.length+' elementi aggiunti al calendario. '+(currentUser?'Sincronizzazione cloud avviata.':'Accedi per sincronizzarli nel cloud.');
+ alert(added.length+' turni/riposi aggiunti al calendario.');
+ $('workShiftForm').hidden=true;
+});
+$('googleSyncBtn').addEventListener('click',()=>syncGoogleCalendar(true));
+$('logoutBtn').addEventListener('click',async()=>{
+ if(supabaseClient) await supabaseClient.auth.signOut();
+ currentUser=null;cloudUserId=null;cloudSyncPending=false;birthdays=readLocal('genia_birthdays',[]);$('appMain').hidden=true;$('authScreen').hidden=false;
+ $('accountStatus').textContent='Accesso non effettuato';$('logoutBtn').hidden=true;
+});
+const googleOAuthParams=new URLSearchParams(window.location.search);
+if(googleOAuthParams.get('google_calendar')==='connected'){
+ $('googleCalendarNotice').textContent='Account Google autorizzato. Avvio della prima sincronizzazione…';
+ history.replaceState({},document.title,window.location.pathname);
+}else if(googleOAuthParams.get('google_calendar')==='error'){
+ alert('Collegamento Google non completato: '+(googleOAuthParams.get('message')||'riprova tra poco'));
+ history.replaceState({},document.title,window.location.pathname);
+}
+if(supabaseClient){
+ const forceLogin=new URLSearchParams(window.location.search).get('force_login')==='1';
+ if(forceLogin){
+  // Accesso esplicito: chiude la sessione salvata senza toccare calendari o appuntamenti.
+  supabaseClient.auth.signOut().finally(()=>{
+   $('appMain').hidden=true;
+   $('authScreen').hidden=false;
+   history.replaceState({},document.title,window.location.pathname);
+  });
+ }else{
+  supabaseClient.auth.getSession().then(({data})=>{
+   if(data.session)showApp(data.session.user);
+   else {$('appMain').hidden=true;$('authScreen').hidden=false}
+  }).catch(err=>{console.error('Genia sessione:',err);$('appMain').hidden=true;$('authScreen').hidden=false});
+ }
+ supabaseClient.auth.onAuthStateChange((_event,session)=>{
+  if(session)showApp(session.user);
+ });
+}else{
+ $('appMain').hidden=true;
+ $('authScreen').hidden=false;
+}
+
+
+function iso(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+function syncNativeReminders(){
+ if(!window.GeniaNative||typeof window.GeniaNative.syncLocalReminders!=='function')return;
+ const eventAlertsEnabled=notificationPreferences.event_notifications_enabled!==false;
+ const nativeEvents=events.map(e=>{
+  const calendar=calendars.find(c=>c.id===e.calendarId);
+  const key=calendar?.cloudId||calendar?.id||e.calendarId;
+  if(calendarNotificationSettings[key]===false||calendarNotificationSettings[e.calendarId]===false)return null;
+  const startsAt=new Date(e.date+'T'+(e.time||'00:00')+':00').getTime();
+  if(!Number.isFinite(startsAt))return null;
+  const offsets=eventAlertsEnabled&&!e.allDay&&Array.isArray(e.reminderOffsets)?e.reminderOffsets.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<=40320):[];
+  return {id:String(e.cloudId||e.id),title:String(e.title||'Appuntamento'),startsAt,allDay:!!e.allDay,offsets};
+ }).filter(Boolean);
+ const birthdaysEnabled=notificationPreferences.birthday_notifications_enabled!==false&&calendarNotificationSettings.birthdays!==false;
+ const nativeBirthdays=birthdaysEnabled?birthdays.filter(b=>b.birth_date).map(b=>({
+  id:String(b.cloudId||b.id),name:[b.first_name,b.last_name].filter(Boolean).join(' '),birthDate:String(b.birth_date).slice(0,10)
+ })): [];
+ const summary={enabled:!!notificationPreferences.daily_summary_enabled,time:String(notificationPreferences.daily_summary_time||'08:00').slice(0,5),days:Array.isArray(notificationPreferences.daily_summary_days)?notificationPreferences.daily_summary_days.map(Number):[1,2,3,4,5,6,7]};
+ try{window.GeniaNative.syncLocalReminders(JSON.stringify({events:nativeEvents,birthdays:nativeBirthdays,summary}));}
+ catch(err){console.warn('Genia: sincronizzazione promemoria Android',err);}
+}
+function save(eventIds=null){
+ events=dedupeLocalEvents(events);
+ try{
+  localStorage.setItem('genia_calendars',JSON.stringify(calendars));
+  localStorage.setItem('genia_events',JSON.stringify(events));
+  syncNativeReminders();
+ }catch(err){console.error('Genia: salvataggio locale non disponibile',err);alert('Il browser non permette di salvare i dati su questo dispositivo. Prova ad aprire Genia con Chrome.')}
+ if(currentUser&&(!Array.isArray(eventIds)||eventIds.length))syncLocalToCloud(eventIds);
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function showEventSavedToast(ev,isEdit=false){const old=document.getElementById('eventSavedToast');if(old)old.remove();const cal=calendars.find(c=>c.id===ev.calendarId);const date=new Date(ev.date+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});const time=ev.allDay?'Tutto il giorno':(ev.time+' – '+eventEndTime(ev));const reminders=(ev.reminderOffsets||[]).map(n=>n===1440?'1 giorno prima':n===60?'1 ora prima':n+' minuti prima').join(', ')||'Nessun promemoria';const backdrop=document.createElement('div');backdrop.className='event-summary-backdrop';backdrop.id='eventSavedToast';backdrop.innerHTML='<section class="event-summary-card" role="dialog" aria-modal="true" aria-labelledby="eventSummaryHeading"><div class="event-summary-head"><h3 id="eventSummaryHeading">✓ '+(isEdit==='reminder'?'Promemoria appuntamento':isEdit?'Appuntamento aggiornato':'Appuntamento aggiunto')+'</h3><button type="button" class="event-summary-close" aria-label="Chiudi">×</button></div><div class="event-summary-title">'+esc(ev.title)+'</div><div class="event-summary-line">📅 '+esc(date)+'</div><div class="event-summary-line">🕒 '+esc(time)+'</div><div class="event-summary-line">🗓️ '+esc(cal?.name||'Calendario')+'</div><div class="event-summary-line">🔔 Promemoria: '+esc(reminders)+'</div>'+(ev.notes?'<div class="event-summary-notes">'+esc(ev.notes)+'</div>':'')+'<div class="form-actions"><button type="button" class="secondary" data-summary-close>Va bene</button></div></section>';document.body.appendChild(backdrop);const close=()=>backdrop.remove();backdrop.querySelector('.event-summary-close').addEventListener('click',close);backdrop.querySelector('[data-summary-close]').addEventListener('click',close);backdrop.addEventListener('click',e=>{if(e.target===backdrop)close()});const onKey=e=>{if(e.key==='Escape'){close();document.removeEventListener('keydown',onKey)}};document.addEventListener('keydown',onKey);backdrop.querySelector('[data-summary-close]').focus();}
+function isProtectedCalendar(c){return !!c&&(c.id==='holidays'||c.id==='birthdays'||['google calendar','festività','compleanni'].includes(String(c.name||'').trim().toLocaleLowerCase('it-IT')))}
+function renderCalendars(){
+ $('calendarList').innerHTML=calendars.map((c,i)=>`<div class="cal calendar-item"><label class="cal-main"><input type="checkbox" data-cal="${c.id}" ${visible.has(c.id)?'checked':''}><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span></label><div class="cal-actions"><button type="button" class="ghost" data-cal-notify="${c.id}" title="${calendarNotificationSettings[c.cloudId||c.id]===false?'Attiva':'Disattiva'} notifiche">${calendarNotificationSettings[c.cloudId||c.id]===false?'🔕':'🔔'}</button><button type="button" class="ghost" data-cal-up="${c.id}" title="Sposta in alto" ${i===0?'disabled':''}>↑</button><button type="button" class="ghost" data-cal-down="${c.id}" title="Sposta in basso" ${i===calendars.length-1?'disabled':''}>↓</button><button type="button" class="ghost" data-cal-edit="${c.id}" title="Modifica nome e colore" ${isProtectedCalendar(c)?'disabled':''}>✎</button><button type="button" class="ghost" data-cal-delete="${c.id}" title="Elimina calendario ${esc(c.name)}" aria-label="Elimina calendario ${esc(c.name)}" ${isProtectedCalendar(c)?'disabled':''}>×</button></div></div>`).join('');
+ $('eventCalendar').innerHTML=calendars.filter(c=>!['holidays','birthdays'].includes(c.id)).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+ document.querySelectorAll('[data-cal]').forEach(el=>el.addEventListener('change',()=>{el.checked?visible.add(el.dataset.cal):visible.delete(el.dataset.cal);render()}));
+}
+// Gestione delegata dei comandi: un solo listener stabile anche dopo i render.
+$('calendarList').addEventListener('click',e=>{
+ const button=e.target.closest('button[data-cal-notify],button[data-cal-up],button[data-cal-down],button[data-cal-edit],button[data-cal-delete]');
+ if(!button||button.disabled)return;
+ e.preventDefault();e.stopPropagation();
+ const id=button.dataset.calNotify||button.dataset.calUp||button.dataset.calDown||button.dataset.calEdit||button.dataset.calDelete;
+ if(!id)return;
+ if(button.hasAttribute('data-cal-notify'))toggleCalendarNotifications(id);
+  else if(button.hasAttribute('data-cal-up'))moveCalendar(id,-1);
+ else if(button.hasAttribute('data-cal-down'))moveCalendar(id,1);
+ else if(button.hasAttribute('data-cal-edit'))editCalendar(id);
+ else if(button.hasAttribute('data-cal-delete'))deleteCalendar(id);
+});
+function easterSunday(year){
+ const a=year%19,b=Math.floor(year/100),c=year%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),month=Math.floor((h+l-7*m+114)/31),day=(h+l-7*m+114)%31+1;
+ return new Date(year,month-1,day);
+}
+function italianHolidays(year){
+ const fixed=[
+  ['Capodanno',1,1],['Epifania',1,6],['Festa della Liberazione',4,25],
+  ['Festa dei Lavoratori',5,1],['Festa della Repubblica',6,2],['Ferragosto',8,15],
+  ['Tutti i Santi',11,1],['Immacolata Concezione',12,8],['Natale',12,25],['Santo Stefano',12,26]
+ ].map(([title,month,day])=>({title,date:iso(new Date(year,month-1,day))}));
+ const easter=easterSunday(year),monday=new Date(easter);monday.setDate(monday.getDate()+1);
+ fixed.push({title:'Pasqua',date:iso(easter)},{title:"Lunedì dell'Angelo (Pasquetta)",date:iso(monday)});
+ return fixed.map(h=>({id:'holiday-'+h.date,title:h.title,date:h.date,time:'',allDay:true,durationMinutes:1440,calendarId:'holidays',notes:'Festività nazionale italiana',isHoliday:true}));
+}
+function holidaysForView(){return [view.getFullYear()-1,view.getFullYear(),view.getFullYear()+1].flatMap(italianHolidays);}
+function render(){
+ // Disegna prima il calendario principale: un errore nei pannelli secondari
+ // (calendari o compleanni) non deve mai lasciare vuota la griglia dei giorni.
+ $('monthTitle').textContent=view.toLocaleDateString('it-IT',{month:'long',year:'numeric'});
+ const first=new Date(view.getFullYear(),view.getMonth(),1), start=(first.getDay()+6)%7;
+ let html='';
+ let birthdayEvents=[];
+ try{birthdayEvents=birthdaysForView()}catch(err){console.warn('Genia: compleanni non disponibili nella griglia',err)}
+ const holidayEvents=holidaysForView();
+ for(let i=0;i<42;i++){
+  let d=new Date(view.getFullYear(),view.getMonth(),i-start+1), key=iso(d);
+  let dayEvents=events.filter(e=>e.date===key&&visible.has(e.calendarId))
+   .concat(holidayEvents.filter(e=>e.date===key&&visible.has('holidays')))
+   .concat(birthdayEvents.filter(e=>e.date===key&&visible.has('birthdays')));
+  html+=`<button class="day ${d.getMonth()!==view.getMonth()?'out':''} ${key===iso(today)?'today':''} ${key===selected?'selected':''}" data-date="${key}"><span class="num">${d.getDate()}</span>${dayEvents.slice(0,2).map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return `<span class="event-pill" style="background:${c?.color||'#5276c7'}20;color:${c?.color||'#5276c7'}">${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</span>`}).join('')}${dayEvents.length>2?`<span class="muted">+${dayEvents.length-2}</span>`:''}</button>`;
+ }
+ $('days').innerHTML=html;
+ document.querySelectorAll('#days [data-date]').forEach(el=>el.addEventListener('click',()=>{selected=el.dataset.date;render();$('eventDate').value=selected}));
+ // I pannelli accessori sono isolati: non bloccano più il calendario se qualcosa va storto.
+ try{renderBirthdays()}catch(err){console.error('Genia: errore nel pannello compleanni',err)}
+ try{renderCalendars()}catch(err){console.error('Genia: errore nel pannello calendari',err)}
+ try{renderEventList()}catch(err){console.error('Genia: errore nella lista impegni',err)}
+}
+function eventDuration(e){const n=Number(e.durationMinutes);return Number.isFinite(n)&&n>0?Math.min(1440,n):60}
+function openNotificationEventFromUrl(){
+ const eventId=new URLSearchParams(window.location.search).get('openEvent');
+ if(!eventId)return false;
+ const ev=events.find(x=>String(x.cloudId||x.id)===eventId||String(x.id)===eventId);
+ if(!ev)return false;
+ const old=document.getElementById('notificationEventBackdrop');if(old)old.remove();
+ const cal=calendars.find(x=>x.id===ev.calendarId);
+ const dateLabel=new Date(ev.date+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+ const timeLabel=ev.allDay?'Tutto il giorno':('Alle '+(ev.time||''));
+ const backdrop=document.createElement('div');backdrop.id='notificationEventBackdrop';backdrop.className='notification-event-backdrop';
+ backdrop.innerHTML='<section class="notification-event-card" role="dialog" aria-modal="true" aria-labelledby="notificationEventTitle"><div class="muted">Promemoria appuntamento</div><h2 id="notificationEventTitle">'+esc(ev.title)+'</h2><div class="event-meta">📅 '+esc(dateLabel)+'</div><div class="event-meta">🕒 '+esc(timeLabel)+'</div><div class="event-meta">Calendario: '+esc(cal?.name||'Genia Calendar')+'</div>'+(ev.notes?'<div class="event-notes">'+esc(ev.notes)+'</div>':'')+'<div class="form-actions"><button type="button" id="closeNotificationEvent">Chiudi</button></div></section>';
+ document.body.appendChild(backdrop);
+ const close=()=>{backdrop.remove();const url=new URL(window.location.href);url.searchParams.delete('openEvent');history.replaceState({},'',url.pathname+url.search+url.hash);};
+ backdrop.querySelector('#closeNotificationEvent').addEventListener('click',close);
+ backdrop.addEventListener('click',e=>{if(e.target===backdrop)close()});
+ return true;
+}
+function renderDailyLoad(){
+ const list=events.filter(e=>e.date===selected);
+ const total=list.reduce((sum,e)=>sum+eventDuration(e),0);
+ const awakeMinutes=16*60, sleepMinutes=8*60;
+ const score=Math.round(total/awakeMinutes*100);
+ const remainingFree=Math.max(0,awakeMinutes-total);
+ const sleepUsed=Math.max(0,total-awakeMinutes);
+ const sleepLeft=Math.max(0,sleepMinutes-sleepUsed);
+ const level=score<50?'Leggero':score<75?'Moderato':score<=100?'Alto':'Oltre il tempo di veglia';
+ const color=score<50?'#55b995':score<=100?'#ed9b52':'#e46b75';
+ const mins=t=>{const p=String(t||'00:00').split(':').map(Number);return (p[0]||0)*60+(p[1]||0)};
+ const sorted=list.filter(e=>!e.allDay).slice().sort((a,b)=>mins(a.time)-mins(b.time));let overlap=false;
+ for(let i=1;i<sorted.length;i++){if(mins(sorted[i].time)<mins(sorted[i-1].time)+eventDuration(sorted[i-1])){overlap=true;break}}
+ const width=Math.min(200,score)/2;
+ const overText=score>100?`<div style="margin-top:10px;padding:10px;border-radius:10px;background:#542b38;color:#ffdce2"><strong>Attenzione: stai intaccando il sonno.</strong><br>Gli impegni superano le 16 ore di veglia di ${Math.floor(sleepUsed/60)} ore e ${sleepUsed%60} minuti. Ti resterebbero circa ${Math.floor(sleepLeft/60)} ore di sonno sulle 8 previste. Valuta di ridurre o spostare qualche impegno.</div>`:'';
+ $('dailyLoadContent').innerHTML=list.length?`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><strong style="font-size:23px">${score}%</strong><div style="font-weight:700;color:${color}">${level}</div></div><div style="text-align:right"><strong>${(total/60).toLocaleString('it-IT',{maximumFractionDigits:1})} ore</strong><div class="muted">${list.length} impegni · ${total} minuti</div></div></div><div style="position:relative;height:10px;background:#263650;border-radius:99px;overflow:hidden;margin:12px 0"><div style="height:100%;width:${width}%;background:${color};border-radius:99px"></div><div title="Soglia delle 16 ore" style="position:absolute;left:50%;top:-2px;height:14px;border-left:2px dashed #fff;opacity:.9"></div></div><div class="muted" style="display:flex;justify-content:space-between"><span>0 ore</span><span>16 ore · soglia</span><span>32 ore</span></div><div class="muted">Scala di riferimento: 16 ore di veglia (le 8 ore di sonno sono escluse). Tempo libero stimato: ${Math.floor(remainingFree/60)} ore e ${remainingFree%60} minuti.${overlap?'<br><strong style="color:#ed9b52">Attenzione: ci sono possibili sovrapposizioni.</strong>':''}</div>${overText}`:'<div class="empty">Nessun impegno: carico leggero (0%). Hai 16 ore di veglia disponibili e 8 ore di sonno previste.</div>';
+}
+function renderEventList(){
+ const d=new Date(selected+'T12:00:00');$('selectedTitle').textContent='Impegni · '+d.toLocaleDateString('it-IT',{day:'numeric',month:'long'});
+ const list=events.filter(e=>e.date===selected&&visible.has(e.calendarId)).concat(holidaysForView().filter(e=>e.date===selected&&visible.has('holidays'))).concat(birthdaysForView().filter(e=>e.date===selected&&visible.has('birthdays'))).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+ $('eventList').innerHTML=list.length?list.map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return e.isHoliday?'<div class="eventrow"><div><b>Festività · '+esc(e.title)+'</b><span class="muted">Festività nazionale italiana · Tutto il giorno</span></div></div>':e.isBirthday?`<div class="eventrow"><div><b>🎂 ${esc(e.title)}</b><span class="muted">Compleanno · ${e.age} anni · ${esc(e.birthDateLabel)}</span>${e.whatsappUrl?`<a class="birthday-whatsapp" href="${e.whatsappUrl}" target="_blank" rel="noopener">Apri WhatsApp con gli auguri</a>`:''}</div><button type="button" class="ghost" data-birthday-edit="${esc(e.id.slice(9))}" title="Modifica compleanno" aria-label="Modifica compleanno">✎</button><button type="button" class="ghost" data-birthday-delete="${esc(e.id.slice(9))}" title="Elimina compleanno" aria-label="Elimina compleanno">×</button></div>`:`<div class="eventrow"><div><b>${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</b><span class="muted">${eventDuration(e)} min · ${esc(c?.name||'')} ${e.notes?'· '+esc(e.notes):''}</span></div><button class="ghost" data-edit="${e.id}" title="Modifica">✎</button><button class="ghost" data-delete="${e.id}" title="Elimina">✕</button></div>`}).join(''):'<div class="empty">Nessun impegno per questo giorno.</div>';
+ renderDailyLoad();
+ document.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>editEvent(b.dataset.edit)));
+ document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(confirm('Eliminare questo appuntamento?')){const removed=events.find(e=>e.id===b.dataset.delete);if(currentUser&&removed?.cloudId){const {error}=await supabaseClient.from('events').delete().eq('id',removed.cloudId);if(error){alert('Non è stato possibile eliminare l’impegno dal cloud: '+error.message);return;}}events=events.filter(e=>e.id!==b.dataset.delete);save([]);render()}}));
+}
+function birthdayStorageKey(){return currentUser?'genia_birthdays_'+currentUser.id:'genia_birthdays'}
+function birthdaysForView(){
+ const year=view.getFullYear();
+ return birthdays.map(b=>{
+  if(!b.birth_date)return null;
+  const born=new Date(b.birth_date+'T12:00:00');
+  let month=born.getMonth(),day=born.getDate();
+  if(month===1&&day===29&&!((year%4===0&&year%100!==0)||year%400===0))day=28;
+  const date=iso(new Date(year,month,day));
+  const fullName=[b.first_name,b.last_name].filter(Boolean).join(' ');
+  const age=year-born.getFullYear();
+  const phone=String(b.phone||'').replace(/[^0-9]/g,'');
+  const message=(b.whatsapp_message||('Tanti auguri '+b.first_name+'! Ti auguro una splendida giornata 🎂')).trim();
+  const whatsappUrl=phone?'https://wa.me/'+phone+'?text='+encodeURIComponent(message):'';
+  return {id:'birthday-'+b.id,title:fullName,date,time:'',allDay:true,durationMinutes:0,calendarId:'birthdays',isBirthday:true,age,birthDateLabel:born.toLocaleDateString('it-IT',{day:'numeric',month:'long'}),whatsappUrl};
+ }).filter(Boolean);
+}
+async function loadCloudBirthdays(){
+ if(!currentUser||!supabaseClient)return;
+ try{
+  const {data,error}=await supabaseClient.from('birthdays').select('*').eq('user_id',currentUser.id).order('birth_date');
+  if(error)throw error;
+  birthdays=(data||[]).map(b=>({...b,cloudId:b.id}));
+  localStorage.setItem(birthdayStorageKey(),JSON.stringify(birthdays));
+  syncNativeReminders();
+  render();
+ }catch(err){console.error('Genia: caricamento compleanni',err);$('birthdayList').innerHTML='<div class="empty">Non è stato possibile caricare i compleanni dal cloud.</div>';}
+}
+
+async function loadNotificationSettings(){
+ if(!currentUser||!supabaseClient)return;
+ try{
+  const {data:pref,error}=await supabaseClient.from('user_notification_preferences').select('*').eq('user_id',currentUser.id).maybeSingle();
+  if(error)throw error;
+  if(pref)notificationPreferences={...notificationPreferences,...pref};
+  $('eventNotificationsEnabled').checked=notificationPreferences.event_notifications_enabled!==false;
+  $('birthdayNotificationsEnabled').checked=notificationPreferences.birthday_notifications_enabled!==false;
+  $('dailySummaryEnabled').checked=!!notificationPreferences.daily_summary_enabled;
+  $('dailySummaryTime').value=String(notificationPreferences.daily_summary_time||'08:00:00').slice(0,5);
+  const days=(notificationPreferences.daily_summary_days||[1,2,3,4,5]).map(Number);
+  document.querySelectorAll('[data-summary-day]').forEach(x=>x.checked=days.includes(Number(x.dataset.summaryDay)));
+  const {data:calSettings,error:calSettingsError}=await supabaseClient.from('calendar_notification_settings').select('calendar_key,enabled').eq('user_id',currentUser.id);
+  if(calSettingsError)throw calSettingsError;
+  calendarNotificationSettings={};(calSettings||[]).forEach(x=>calendarNotificationSettings[x.calendar_key]=x.enabled);
+  renderCalendars();
+  syncNativeReminders();
+  await refreshPushStatus();
+ }catch(err){console.error('Genia: impostazioni notifiche',err);$('notificationStatus').textContent='Impossibile caricare le impostazioni notifiche.';}
+}
+async function saveNotificationPreferences(){
+ if(!currentUser||!supabaseClient)return;
+ const days=Array.from(document.querySelectorAll('[data-summary-day]:checked')).map(x=>Number(x.dataset.summaryDay));
+ notificationPreferences={...notificationPreferences,event_notifications_enabled:$('eventNotificationsEnabled').checked,birthday_notifications_enabled:$('birthdayNotificationsEnabled').checked,daily_summary_enabled:$('dailySummaryEnabled').checked,daily_summary_time:$('dailySummaryTime').value||'08:00',daily_summary_days:days};
+ const {error}=await supabaseClient.from('user_notification_preferences').upsert({user_id:currentUser.id,event_notifications_enabled:notificationPreferences.event_notifications_enabled,birthday_notifications_enabled:notificationPreferences.birthday_notifications_enabled,daily_summary_enabled:notificationPreferences.daily_summary_enabled,daily_summary_time:notificationPreferences.daily_summary_time,daily_summary_days:notificationPreferences.daily_summary_days},{onConflict:'user_id'});
+ if(error){console.error('Genia: salvataggio preferenze',error);$('notificationStatus').textContent='Non è stato possibile salvare le preferenze.';}
+ syncNativeReminders();
+}
+async function toggleCalendarNotifications(id){
+ const calendar=calendars.find(x=>x.id===id);if(!calendar)return;
+ const key=calendar.cloudId||calendar.id,next=calendarNotificationSettings[key]===false;
+ calendarNotificationSettings[key]=next;renderCalendars();
+ if(currentUser&&supabaseClient){
+  const {error}=await supabaseClient.from('calendar_notification_settings').upsert({user_id:currentUser.id,calendar_key:key,enabled:next},{onConflict:'user_id,calendar_key'});
+  if(error){calendarNotificationSettings[key]=!next;renderCalendars();alert('Non è stato possibile salvare le notifiche del calendario: '+error.message);}
+ }else localStorage.setItem('genia_calendar_notification_settings',JSON.stringify(calendarNotificationSettings));
+ syncNativeReminders();
+}
+function urlBase64ToUint8Array(value){
+ const padding='='.repeat((4-value.length%4)%4),base64=(value+padding).replace(/-/g,'+').replace(/_/g,'/');
+ return Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+}
+async function refreshPushStatus(){
+ const btn=$('enableNotifications'),testBtn=$('testNotificationButton');if(!btn)return;
+ if(window.GeniaNative){btn.disabled=false;btn.textContent='Attiva notifiche Android';if(testBtn)testBtn.disabled=false;$('notificationStatus').textContent='Genia usa notifiche Android native: gli avvisi programmati non dipendono dal browser.';syncNativeReminders();return;}
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){btn.disabled=true;if(testBtn)testBtn.disabled=true;$('notificationStatus').textContent='Questo browser non supporta le notifiche push.';return;}
+ if(!currentUser){btn.disabled=true;if(testBtn)testBtn.disabled=true;$('notificationStatus').textContent='Accedi a Genia per attivare le notifiche.';return;}
+ try{
+  const registration=await navigator.serviceWorker.ready,subscription=await registration.pushManager.getSubscription();
+  let cloudRegistered=false;
+  if(subscription){
+   const {data,error}=await supabaseClient.from('push_subscriptions').select('id').eq('user_id',currentUser.id).eq('endpoint',subscription.endpoint).maybeSingle();
+   if(error)throw error;cloudRegistered=!!data;
+  }
+  btn.disabled=false;
+  btn.textContent=!subscription?'Attiva notifiche su questo dispositivo':cloudRegistered?'Verifica / ripristina notifiche':'Ripristina collegamento notifiche';
+  if(testBtn)testBtn.disabled=!(subscription&&cloudRegistered);
+  $('notificationStatus').textContent=cloudRegistered?'Questo dispositivo è registrato sul server per ricevere le notifiche.':subscription?'Il telefono ha una sottoscrizione locale, ma manca sul server. Premi “Ripristina collegamento notifiche”.':'Nessun dispositivo risulta registrato. Premi “Attiva notifiche” per collegarlo.';
+ }catch(err){
+  btn.disabled=false;if(testBtn)testBtn.disabled=true;
+  $('notificationStatus').textContent='Controllo notifiche non riuscito: '+(err.message||'riprova');
+ }
+}
+async function getGeniaNotificationSession(){
+ const {data:{session},error}=await supabaseClient.auth.getSession();
+ if(error||!session?.access_token)throw new Error('Sessione Genia non valida. Accedi nuovamente.');
+ return session;
+}
+async function enablePushNotifications(){
+ if(window.GeniaNative){window.GeniaNative.requestNotificationPermission();$('notificationStatus').textContent='Richiesta del permesso notifiche Android…';return;}
+ if(!currentUser||!supabaseClient){alert('Per attivare le notifiche devi accedere con il tuo account Genia.');return;}
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){alert('Le notifiche push non sono supportate da questo browser.');return;}
+ const btn=$('enableNotifications');btn.disabled=true;btn.textContent='Attendere…';
+ try{
+  const registration=await navigator.serviceWorker.ready;
+  let subscription=await registration.pushManager.getSubscription();
+  if(Notification.permission!=='granted'){
+   const permission=await Notification.requestPermission();
+   if(permission!=='granted')throw new Error('Permesso notifiche non concesso. Controlla le impostazioni di Chrome.');
+  }
+  if(!subscription){
+   const session=await getGeniaNotificationSession();
+   const response=await fetch(SUPABASE_URL+'/functions/v1/genia-notifications',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},body:JSON.stringify({action:'public-key'})});
+   const result=await response.json().catch(()=>({}));if(!response.ok||!result.publicKey)throw new Error(result.error||'Impossibile configurare le notifiche.');
+   subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(result.publicKey)});
+  }
+  const json=subscription.toJSON();
+  if(!json.keys?.p256dh||!json.keys?.auth)throw new Error('La sottoscrizione del telefono non è valida. Riprova ad attivare le notifiche.');
+  const {error}=await supabaseClient.from('push_subscriptions').upsert({user_id:currentUser.id,endpoint:subscription.endpoint,p256dh:json.keys.p256dh,auth:json.keys.auth,updated_at:new Date().toISOString()},{onConflict:'endpoint'});
+  if(error)throw error;
+  $('notificationStatus').textContent='Collegamento al server ripristinato. Ora puoi inviare una notifica di prova.';
+ }catch(err){alert(err.message||'Errore durante l’attivazione delle notifiche.');}
+ finally{await refreshPushStatus();btn.disabled=false;}
+}
+async function sendGeniaTestNotification(){
+ const btn=$('testNotificationButton');
+ if(window.GeniaNative){window.GeniaNative.showTestNotification();$('notificationStatus').textContent='Notifica di prova inviata al sistema Android.';return;}
+ if(!currentUser||!supabaseClient)return;
+ btn.disabled=true;btn.textContent='Invio…';
+ try{
+  const session=await getGeniaNotificationSession();
+  const response=await fetch(SUPABASE_URL+'/functions/v1/genia-notifications',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},body:JSON.stringify({action:'test'})});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result.ok)throw new Error(result.error||'Il server non è riuscito a inviare la notifica. Verifica nuovamente il collegamento del dispositivo.');
+  $('notificationStatus').textContent='Notifica di prova inviata dal server. Controlla il telefono.';
+ }catch(err){alert(err.message||'Invio della notifica di prova non riuscito.');}
+ finally{await refreshPushStatus();btn.disabled=false;btn.textContent='Invia notifica di prova';}
+}
+$('enableNotifications').addEventListener('click',enablePushNotifications);
+$('testNotificationButton').addEventListener('click',sendGeniaTestNotification);
+['eventNotificationsEnabled','birthdayNotificationsEnabled','dailySummaryEnabled','dailySummaryTime'].forEach(id=>$(id).addEventListener('change',saveNotificationPreferences));
+document.querySelectorAll('[data-summary-day]').forEach(x=>x.addEventListener('change',saveNotificationPreferences));
+
+let editingBirthdayId=null;
+function renderBirthdays(){
+ const list=$('birthdayList');if(!list)return;
+ if(!birthdays.length){list.innerHTML='<div class="empty">Nessun compleanno inserito.</div>';return;}
+ list.innerHTML=birthdays.slice().sort((a,b)=>(a.birth_date||'').slice(5).localeCompare((b.birth_date||'').slice(5))).map(b=>{
+  const date=b.birth_date?new Date(b.birth_date+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'}):'Data non impostata';
+  return '<div class="birthday-row"><div><strong>'+esc([b.first_name,b.last_name].filter(Boolean).join(' '))+'</strong><small>'+date+(b.phone?' · '+esc(b.phone):'')+'</small></div><div class="birthday-actions"><button type="button" class="ghost" data-birthday-edit="'+esc(b.id)+'" aria-label="Modifica compleanno" title="Modifica compleanno">✎ Modifica</button><button type="button" class="ghost" data-birthday-delete="'+esc(b.id)+'" aria-label="Elimina compleanno" title="Elimina compleanno">× Elimina</button></div></div>';
+ }).join('');
+}
+ // Gestione delegata: funziona sia nell'elenco compleanni sia nella vista del singolo giorno,
+ // anche quando Genia ricrea dinamicamente i pulsanti durante il rendering.
+ document.addEventListener('click',async e=>{
+  const editButton=e.target.closest?.('button[data-birthday-edit]');
+  if(editButton){
+   e.preventDefault();
+   const birthday=birthdays.find(x=>String(x.id)===String(editButton.dataset.birthdayEdit));
+   if(birthday)openBirthdayForm(birthday);
+   return;
+  }
+  const deleteButton=e.target.closest?.('button[data-birthday-delete]');
+  if(!deleteButton)return;
+  e.preventDefault();
+  const birthday=birthdays.find(x=>String(x.id)===String(deleteButton.dataset.birthdayDelete));
+  if(!birthday)return;
+  if(!confirm('Eliminare il compleanno di '+birthday.first_name+'?'))return;
+  deleteButton.disabled=true;
+  try{
+   if(currentUser&&supabaseClient){
+    const {error}=await supabaseClient.from('birthdays').delete().eq('id',birthday.cloudId||birthday.id).eq('user_id',currentUser.id);
+    if(error)throw error;
+   }
+   birthdays=birthdays.filter(x=>String(x.id)!==String(birthday.id));
+   localStorage.setItem(birthdayStorageKey(),JSON.stringify(birthdays));
+   renderBirthdays();render();
+  }catch(err){
+   alert('Non è stato possibile eliminare il compleanno: '+(err.message||'errore sconosciuto'));
+   deleteButton.disabled=false;
+  }
+ });
+function openBirthdayForm(b=null){
+ editingBirthdayId=b?.id||null;
+ $('birthdayFirstName').value=b?.first_name||'';
+ $('birthdayLastName').value=b?.last_name||'';
+ $('birthdayDate').value=b?.birth_date||'';
+ $('birthdayPhone').value=b?.phone||'';
+ $('birthdayMessage').value=b?.whatsapp_message||'';
+ $('saveBirthdayBtn').textContent=b?'Salva modifiche':'Salva';
+ $('birthdayForm').hidden=false;
+ // Il modulo è nel menu laterale: aprilo anche quando si modifica dalla vista calendario.
+ $('sideDrawer').classList.add('open');
+ $('drawerBackdrop').classList.add('open');
+ $('menuBtn').setAttribute('aria-expanded','true');
+ // Non mettere il focus su un input: su Android farebbe comparire subito la tastiera.
+ requestAnimationFrame(()=> $('birthdayForm').scrollIntoView({behavior:'smooth',block:'nearest'}));
+}
+function closeBirthdayForm(){$('birthdayForm').reset();$('birthdayForm').hidden=true;editingBirthdayId=null;}
+$('menuBtn').addEventListener('click',()=>{const open=!$('sideDrawer').classList.contains('open');$('sideDrawer').classList.toggle('open',open);$('drawerBackdrop').classList.toggle('open',open);$('menuBtn').setAttribute('aria-expanded',String(open));});
+function closeDrawer(){$('sideDrawer').classList.remove('open');$('drawerBackdrop').classList.remove('open');$('menuBtn').setAttribute('aria-expanded','false');}
+$('drawerClose').addEventListener('click',closeDrawer);$('drawerBackdrop').addEventListener('click',closeDrawer);
+$('createBirthdayBtn').addEventListener('click',()=>openBirthdayForm());
+$('cancelBirthdayBtn').addEventListener('click',closeBirthdayForm);
+$('birthdayForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const first=$('birthdayFirstName').value.trim(),date=$('birthdayDate').value;
+ if(!first||!date)return;
+ const existing=editingBirthdayId?birthdays.find(x=>x.id===editingBirthdayId):null;
+ const item={id:existing?.id||((crypto.randomUUID&&crypto.randomUUID())||String(Date.now())),first_name:first,last_name:$('birthdayLastName').value.trim(),birth_date:date,phone:$('birthdayPhone').value.trim(),whatsapp_message:$('birthdayMessage').value.trim()||null};
+ if(currentUser&&supabaseClient){
+  const {error}=await supabaseClient.from('birthdays').upsert({...item,user_id:currentUser.id},{onConflict:'id'});
+  if(error){alert('Non è stato possibile salvare il compleanno: '+error.message);return;}
+ }
+ const idx=birthdays.findIndex(x=>x.id===item.id);
+ if(idx>=0)birthdays[idx]={...item,cloudId:currentUser?item.id:null};else birthdays.push({...item,cloudId:currentUser?item.id:null});
+ localStorage.setItem(birthdayStorageKey(),JSON.stringify(birthdays));
+ closeBirthdayForm();renderBirthdays();render();
+});
+
+window.geniaNativeBirthdayContact=function(name,phone){
+ $('birthdayFirstName').value=name||'';
+ $('birthdayPhone').value=phone||'';
+ if(name||phone) $('birthdayLastName').focus();
+};
+$('pickBirthdayContact').addEventListener('click',async()=>{
+ if(window.GeniaNative && typeof window.GeniaNative.pickBirthdayContact==='function'){
+  window.GeniaNative.pickBirthdayContact();
+  return;
+ }
+ if(!navigator.contacts?.select){alert('La selezione della rubrica non è disponibile in questo browser. Puoi inserire il numero manualmente.');return;}
+ try{const contacts=await navigator.contacts.select(['name','tel'],{multiple:false});if(contacts?.length){$('birthdayFirstName').value=contacts[0].name?.[0]||'';$('birthdayPhone').value=contacts[0].tel?.[0]||'';}}
+ catch(err){if(err.name!=='AbortError')alert('Non è stato possibile selezionare il contatto. Inserisci il numero manualmente.');}
+});
+let editingEventId=null;
+function eventEndTime(ev){const start=Number((ev.time||'09:00').slice(0,2))*60+Number((ev.time||'09:00').slice(3,5));const end=(start+eventDuration(ev))%1440;return String(Math.floor(end/60)).padStart(2,'0')+':'+String(end%60).padStart(2,'0');}
+function openForm(){editingEventId=null;$('formTitle').textContent='Aggiungi un impegno';$('eventName').value='';$('eventDate').value=selected;$('eventTime').value='09:00';$('eventEndTime').value='10:00';$('eventAllDay').checked=false;$('eventTime').disabled=false;$('eventEndTime').disabled=false;$('eventNotes').value='';document.querySelectorAll('[data-reminder-offset]').forEach(x=>x.checked=Number(x.dataset.reminderOffset)===30);$('eventName').focus();}
+function editEvent(id){const ev=events.find(x=>x.id===id);if(!ev)return;editingEventId=id;$('formTitle').textContent='Modifica impegno';$('eventName').value=ev.title;$('eventDate').value=ev.date;$('eventTime').value=ev.time||'09:00';$('eventEndTime').value=eventEndTime(ev);$('eventAllDay').checked=!!ev.allDay;$('eventTime').disabled=!!ev.allDay;$('eventEndTime').disabled=!!ev.allDay;$('eventCalendar').value=ev.calendarId;$('eventNotes').value=ev.notes||'';document.querySelectorAll('[data-reminder-offset]').forEach(x=>x.checked=(ev.reminderOffsets||[]).includes(Number(x.dataset.reminderOffset)));document.getElementById('eventForm').scrollIntoView({behavior:'smooth',block:'center'});}
+$('newEvent').onclick=openForm;$('prev').onclick=()=>{view.setMonth(view.getMonth()-1);render()};$('next').onclick=()=>{view.setMonth(view.getMonth()+1);render()};
+$('eventAllDay').addEventListener('change',()=>{const checked=$('eventAllDay').checked;$('eventTime').disabled=checked;$('eventEndTime').disabled=checked;if(checked){$('eventTime').value='';$('eventEndTime').value='';}else{if(!$('eventTime').value)$('eventTime').value='09:00';if(!$('eventEndTime').value)$('eventEndTime').value='10:00';}});
+$('cancelForm').onclick=()=>{$('form').reset();$('eventTime').value='09:00';$('eventEndTime').value='10:00'};
+$('form').onsubmit=e=>{e.preventDefault();const allDay=$('eventAllDay').checked;let duration=1440;if(!allDay){const toMinutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5));const start=toMinutes($('eventTime').value),end=toMinutes($('eventEndTime').value);if(!$('eventTime').value||!$('eventEndTime').value){alert('Inserisci sia l’ora di inizio sia l’ora di fine.');return;}duration=end-start;if(duration<=0)duration+=1440;if(duration>1440){alert('La durata non può superare 24 ore.');return;}}const previous=editingEventId?events.find(x=>x.id===editingEventId):null;const item={id:editingEventId||((crypto.randomUUID&&crypto.randomUUID())||String(Date.now())),cloudId:previous?.cloudId||null,title:$('eventName').value.trim(),date:$('eventDate').value,time:allDay?'':$('eventTime').value,durationMinutes:duration,allDay,endDate:allDay?(previous?.endDate||null):null,calendarId:$('eventCalendar').value,notes:$('eventNotes').value.trim(),reminderOffsets:[...new Set([...Array.from(document.querySelectorAll('[data-reminder-offset]:checked')).map(x=>Number(x.dataset.reminderOffset)),...(previous?.reminderOffsets||[]).map(Number).filter(x=>![15,30,60,1440].includes(x)&&Number.isInteger(x)&&x>=0&&x<=40320)])]};if(editingEventId){const i=events.findIndex(x=>x.id===editingEventId);if(i>=0)events[i]=item;}else events.push(item);editingEventId=null;selected=$('eventDate').value;view=new Date(selected+'T12:00:00');view.setDate(1);save([item.id]);showEventSavedToast(item,!!previous);$('form').reset();$('eventTime').value='09:00';$('eventEndTime').value='10:00';$('eventTime').disabled=false;$('eventEndTime').disabled=false;$('formTitle').textContent='Aggiungi un impegno';render()};
+function moveCalendar(id,direction){
+ const i=calendars.findIndex(c=>c.id===id),j=i+direction;if(i<0||j<0||j>=calendars.length)return;
+ [calendars[i],calendars[j]]=[calendars[j],calendars[i]];save();render();
+}
+function geniaDialog({title,message='',fields=[],confirmText='Conferma',danger=false}){
+ return new Promise(resolve=>{
+  const backdrop=document.createElement('div');backdrop.className='genia-dialog-backdrop';
+  const fieldHtml=fields.map((f,i)=>`<label for="geniaDialogField${i}">${esc(f.label)}</label><input id="geniaDialogField${i}" type="${f.type||'text'}" value="${esc(f.value||'')}" ${f.placeholder?'placeholder="'+esc(f.placeholder)+'"':''}>`).join('');
+  backdrop.innerHTML=`<section class="genia-dialog" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p>${esc(message)}</p>${fieldHtml}<div class="genia-dialog-actions"><button type="button" class="secondary" data-dialog-cancel>Annulla</button><button type="button" class="${danger?'danger':''}" data-dialog-ok>${esc(confirmText)}</button></div></section>`;
+  document.body.appendChild(backdrop);
+  const finish=value=>{backdrop.remove();resolve(value)};
+  backdrop.querySelector('[data-dialog-cancel]').addEventListener('click',()=>finish(null));
+  backdrop.querySelector('[data-dialog-ok]').addEventListener('click',()=>finish(fields.map((f,i)=>backdrop.querySelector('#geniaDialogField'+i).value)));
+  backdrop.addEventListener('click',e=>{if(e.target===backdrop)finish(null)});
+  backdrop.querySelector('input')?.focus();
+ });
+}
+async function editCalendar(id){
+ const c=calendars.find(x=>x.id===id);if(!c||isProtectedCalendar(c))return;
+ const values=await geniaDialog({title:'Modifica calendario',message:'Puoi cambiare il nome e il colore.',fields:[{label:'Nome del calendario',value:c.name},{label:'Colore esadecimale',value:c.color,placeholder:'#5276c7'}],confirmText:'Salva'});
+ if(!values)return;
+ const [name,color]=values;
+ if(!name.trim()){await geniaDialog({title:'Nome non valido',message:'Il nome del calendario non può essere vuoto.',confirmText:'Ho capito'});return;}
+ if(!/^#[0-9a-fA-F]{6}$/.test(color.trim())){await geniaDialog({title:'Colore non valido',message:'Inserisci un colore esadecimale valido, ad esempio #5276c7.',confirmText:'Ho capito'});return;}
+ c.name=name.trim();c.color=color.trim();save();render();
+}
+async function deleteCalendar(id){
+ const c=calendars.find(x=>x.id===id);if(!c||isProtectedCalendar(c))return;
+ const count=events.filter(e=>e.calendarId===id).length;
+ if(!confirm('ATTENZIONE\n\nVuoi eliminare il calendario “'+c.name+'”?'+(count?'\nVerranno eliminati anche '+count+' impegni presenti in questo calendario.':'')+'\n\nQuesta operazione non si può annullare.'))return;
+ if(currentUser&&c.cloudId){
+  const {error}=await supabaseClient.from('events').delete().eq('calendar_id',c.cloudId);
+  if(error){alert('Non è stato possibile eliminare gli impegni dal cloud: '+error.message);return;}
+  const {error:calError}=await supabaseClient.from('calendars').delete().eq('id',c.cloudId);
+  if(calError){alert('Non è stato possibile eliminare il calendario dal cloud: '+calError.message);return;}
+ }
+ events=events.filter(e=>e.calendarId!==id);calendars=calendars.filter(x=>x.id!==id);visible.delete(id);save();render();
+}
+$('addCalendar').onclick=async()=>{const values=await geniaDialog({title:'Nuovo calendario',fields:[{label:'Nome del calendario',value:''}],confirmText:'Crea'});if(!values||!values[0].trim())return;let id='cal-'+Date.now();calendars.push({id,name:values[0].trim(),color:colors[calendars.length%colors.length]});visible.add(id);save();render()};
+
+
+/* Genia AI: chat testuale con dettatura vocale del browser */
+let geniaAIHistory=[];
+let geniaAIPendingAction=null;
+let geniaAIHistoryOwner='';
+let geniaAIRecognition=null;
+let geniaAIConversations=[];
+let geniaAICurrentConversationId='';
+function geniaAIStorageKey(){return 'genia_ai_chat_'+(currentUser?.id||'offline')}
+function geniaAIConversationsKey(){return 'genia_ai_conversations_'+(currentUser?.id||'offline')}
+function geniaAIActiveConversationKey(){return 'genia_ai_active_'+(currentUser?.id||'offline')}
+function geniaAIPendingStorageKey(){return 'genia_ai_pending_'+(currentUser?.id||'offline')}
+function geniaAINewConversationId(){return 'chat-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)}
+function geniaAICleanMessages(items){return Array.isArray(items)?items.filter(x=>x&&['user','model'].includes(x.role)&&typeof x.text==='string').slice(-24):[]}
+function geniaAIConversationTitle(messages){
+ const first=(messages||[]).find(x=>x.role==='user'&&x.text);
+ return first?first.text.replace(/\\s+/g,' ').trim().slice(0,42)+(first.text.trim().length>42?'…':''):'Nuova conversazione';
+}
+function saveGeniaAIPendingAction(token){
+ geniaAIPendingAction=token;
+ try{localStorage.setItem(geniaAIPendingStorageKey(),JSON.stringify({token,expiresAt:Date.now()+5*60*1000}))}catch(err){console.warn('Genia AI: conferma non salvata',err)}
+}
+function clearGeniaAIPendingAction(){
+ geniaAIPendingAction=null;
+ try{localStorage.removeItem(geniaAIPendingStorageKey())}catch{}
+}
+function loadGeniaAIPendingAction(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(geniaAIPendingStorageKey())||'null');
+  if(saved&&typeof saved.token==='string'&&Number(saved.expiresAt)>Date.now())geniaAIPendingAction=saved.token;
+  else clearGeniaAIPendingAction();
+ }catch{clearGeniaAIPendingAction()}
+}
+function loadGeniaAIHistory(){
+ const owner=currentUser?.id||'offline';
+ if(geniaAIHistoryOwner===owner)return;
+ geniaAIHistoryOwner=owner;
+ try{
+  const saved=JSON.parse(localStorage.getItem(geniaAIConversationsKey())||'null');
+  geniaAIConversations=Array.isArray(saved)?saved.filter(x=>x&&typeof x.id==='string').map(x=>({...x,messages:geniaAICleanMessages(x.messages)})):[];
+  if(!geniaAIConversations.length){
+   const legacy=JSON.parse(localStorage.getItem(geniaAIStorageKey())||'[]');
+   const messages=geniaAICleanMessages(legacy);
+   const id=geniaAINewConversationId();
+   geniaAIConversations=[{id,title:geniaAIConversationTitle(messages),messages,updatedAt:Date.now()}];
+  }
+  const active=localStorage.getItem(geniaAIActiveConversationKey());
+  geniaAICurrentConversationId=geniaAIConversations.some(x=>x.id===active)?active:geniaAIConversations.slice().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))[0].id;
+  const current=geniaAIConversations.find(x=>x.id===geniaAICurrentConversationId);
+  geniaAIHistory=current?current.messages.slice():[];
+  saveGeniaAIHistory();
+ }catch(err){
+  console.warn('Genia AI: archivio conversazioni non leggibile',err);
+  geniaAIConversations=[];geniaAIHistory=[];geniaAICurrentConversationId=geniaAINewConversationId();
+  saveGeniaAIHistory();
+ }
+ loadGeniaAIPendingAction();
+ renderGeniaAIChat();
+}
+function saveGeniaAIHistory(){
+ try{
+  let current=geniaAIConversations.find(x=>x.id===geniaAICurrentConversationId);
+  if(!current){current={id:geniaAICurrentConversationId||geniaAINewConversationId(),title:'Nuova conversazione',messages:[],updatedAt:Date.now()};geniaAICurrentConversationId=current.id;geniaAIConversations.unshift(current)}
+  current.messages=geniaAIHistory.slice(-24);
+  current.title=geniaAIConversationTitle(current.messages);
+  current.updatedAt=Date.now();
+  geniaAIConversations.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  localStorage.setItem(geniaAIConversationsKey(),JSON.stringify(geniaAIConversations.slice(0,100)));
+  localStorage.setItem(geniaAIActiveConversationKey(),geniaAICurrentConversationId);
+  localStorage.setItem(geniaAIStorageKey(),JSON.stringify(geniaAIHistory.slice(-24)));
+  renderGeniaAIConversationList();
+ }catch(err){console.warn('Genia AI: cronologia non salvata',err)}
+}
+function renderGeniaAIConversationList(){
+ const list=$('geniaAIConversationList');if(!list)return;
+ list.replaceChildren();
+ if(!geniaAIConversations.length){const empty=document.createElement('div');empty.className='genia-ai-conversations-empty';empty.textContent='Non ci sono ancora conversazioni salvate.';list.append(empty);return}
+ geniaAIConversations.slice().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).forEach(item=>{
+  const button=document.createElement('button');button.type='button';button.className='genia-ai-conversation-item'+(item.id===geniaAICurrentConversationId?' active':'');
+  const title=document.createElement('span');title.textContent=item.title||'Nuova conversazione';
+  const date=document.createElement('small');date.textContent=item.updatedAt?new Date(item.updatedAt).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'}):'';
+  button.append(title,date);button.addEventListener('click',()=>openGeniaAIConversation(item.id));list.append(button);
+ });
+}
+function openGeniaAIConversations(){const panel=$('geniaAIConversations');if(panel)panel.hidden=false;renderGeniaAIConversationList()}
+function closeGeniaAIConversations(){const panel=$('geniaAIConversations');if(panel)panel.hidden=true}
+function stopGeniaAIForConversationSwitch(){
+ geniaAIVoiceConversation=false;geniaAIVoiceSessionHasExchange=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();clearGeniaAIPendingAction();
+}
+function openGeniaAIConversation(id){
+ const selected=geniaAIConversations.find(x=>x.id===id);if(!selected)return;
+ stopGeniaAIForConversationSwitch();geniaAICurrentConversationId=id;geniaAIHistory=selected.messages.slice();
+ try{localStorage.setItem(geniaAIActiveConversationKey(),id)}catch{}
+ renderGeniaAIChat();renderGeniaAIConversationList();closeGeniaAIConversations();
+ $('geniaAIStatus').textContent='Conversazione riaperta. Puoi continuare da dove eri rimasto.';
+}
+function startNewGeniaAIConversation(){
+ stopGeniaAIForConversationSwitch();geniaAICurrentConversationId=geniaAINewConversationId();geniaAIHistory=[];
+ geniaAIConversations.unshift({id:geniaAICurrentConversationId,title:'Nuova conversazione',messages:[],updatedAt:Date.now()});
+ saveGeniaAIHistory();renderGeniaAIChat();closeGeniaAIConversations();
+ $('geniaAIInput').value='';$('geniaAIStatus').textContent='Nuova conversazione pronta. Di cosa vuoi parlare?';
+}
+
+/* Sintesi vocale gratuita tramite le voci già presenti nel browser/telefono */
+let geniaAIVoiceWakeLock=null;
+let geniaAIWakeLockRequest=null;
+async function acquireGeniaAIWakeLock(){
+ if(!('wakeLock' in navigator)||!geniaAIVoiceConversation||document.visibilityState!=='visible')return;
+ if(geniaAIVoiceWakeLock&&!geniaAIVoiceWakeLock.released)return;
+ if(geniaAIWakeLockRequest)return geniaAIWakeLockRequest;
+ geniaAIWakeLockRequest=(async()=>{
+  try{
+   const lock=await navigator.wakeLock.request('screen');
+   geniaAIVoiceWakeLock=lock;
+   lock.addEventListener('release',()=>{
+    if(geniaAIVoiceWakeLock===lock)geniaAIVoiceWakeLock=null;
+    if(geniaAIVoiceConversation&&document.visibilityState==='visible')setTimeout(()=>acquireGeniaAIWakeLock(),250);
+   },{once:true});
+  }catch(err){console.warn('Genia: impossibile mantenere acceso lo schermo',err)}
+  finally{geniaAIWakeLockRequest=null}
+ })();
+ return geniaAIWakeLockRequest;
+}
+async function releaseGeniaAIWakeLock(){
+ const lock=geniaAIVoiceWakeLock;geniaAIVoiceWakeLock=null;
+ if(!lock)return;
+ try{await lock.release()}catch(err){console.warn('Genia: rilascio wake lock non riuscito',err)}
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState==='visible'&&geniaAIVoiceConversation)acquireGeniaAIWakeLock();
+});
+let geniaAIVoiceEnabled=localStorage.getItem('genia_ai_voice_enabled')==='true';
+function updateGeniaAIVoiceButton(){
+ const button=$('geniaAIVoiceToggle');if(!button)return;
+ button.textContent=geniaAIVoiceEnabled?'🔊 Voce attivata':'🔇 Voce disattivata';
+ button.classList.toggle('active',geniaAIVoiceEnabled);
+ button.setAttribute('aria-pressed',String(geniaAIVoiceEnabled));
+}
+let geniaAIVoiceConversation=false;
+let geniaAIVoiceSessionHasExchange=false;
+let geniaAIRecognitionError='';
+function stopGeniaAIListening(){
+ if(window.GeniaNative){try{window.GeniaNative.stopSpeechInput()}catch{}}
+ if(geniaAIRecognition){const active=geniaAIRecognition;geniaAIRecognition=null;try{active.onend=null;active.stop()}catch{}}
+ const button=$('geniaAIMic');if(button){button.classList.remove('recording');button.textContent='〰'}
+}
+function stopGeniaAIVoice(){
+ if(window.GeniaNative){try{window.GeniaNative.stopSpeechOutput()}catch{}}
+ if('speechSynthesis' in window)window.speechSynthesis.cancel();
+}
+function normalizeGeniaVoiceText(text){
+ return String(text||'')
+  .replace(/\beugenia\b/gi,'Genia')
+  .replace(/\b(genio|genìo)\b/gi,'Genia');
+}
+function startGeniaAIListening(){
+ if(window.GeniaNative){
+  if(!geniaAIVoiceConversation||!geniaAIVoiceEnabled)return;
+  acquireGeniaAIWakeLock();
+  const button=$('geniaAIMic');if(button){button.classList.add('recording');button.textContent='■'}
+  $('geniaAIStatus').textContent='Genia ti ascolta. Parla quando vuoi.';
+  window.GeniaNative.startSpeechInput();
+  return;
+ }
+ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ const status=$('geniaAIStatus'),button=$('geniaAIMic'),input=$('geniaAIInput');
+ if(!geniaAIVoiceConversation||!geniaAIVoiceEnabled||geniaAIRecognition)return;
+ if(!SpeechRecognition){status.textContent='Il riconoscimento vocale non è disponibile in questo browser. Usa Chrome.';geniaAIVoiceConversation=false;releaseGeniaAIWakeLock();return}
+ acquireGeniaAIWakeLock();
+ geniaAIRecognitionError='';
+ const recognition=new SpeechRecognition();geniaAIRecognition=recognition;
+ recognition.lang='it-IT';recognition.interimResults=true;recognition.continuous=true;recognition.maxAlternatives=1;
+ let finalText='',hadSpeech=false,silenceTimer=null,sent=false;
+ const sendRecognizedText=()=>{
+  if(sent)return;
+  const recognizedText=normalizeGeniaVoiceText(finalText||input.value||'').trim();
+  if(!hadSpeech||!recognizedText){
+   if(hadSpeech){silenceTimer=setTimeout(sendRecognizedText,500);return;}
+   return;
+  }
+  sent=true;
+  if(silenceTimer)clearTimeout(silenceTimer);
+  input.value=recognizedText;
+  if(geniaAIRecognition===recognition)geniaAIRecognition=null;
+  button.classList.remove('recording');button.textContent='〰';
+  status.textContent='Invio del messaggio…';
+  try{recognition.stop()}catch{}
+  sendGeniaAIMessage();
+ };
+ const finishAfterSilence=()=>{
+  if(silenceTimer)clearTimeout(silenceTimer);
+  silenceTimer=setTimeout(sendRecognizedText,1700);
+ };
+ button.classList.add('recording');button.textContent='■';
+ status.textContent='Genia ti ascolta. Quando finisci di parlare, invierà il messaggio automaticamente.';
+ recognition.onresult=event=>{
+  let interim='';
+  for(let i=event.resultIndex;i<event.results.length;i++){
+   const transcript=event.results[i][0].transcript;
+   if(transcript&&transcript.trim())hadSpeech=true;
+   if(event.results[i].isFinal)finalText+=transcript+' ';else interim+=transcript;
+  }
+  input.value=normalizeGeniaVoiceText(finalText+interim).trim();
+  finalText=normalizeGeniaVoiceText(finalText);
+  if(hadSpeech)finishAfterSilence();
+ };
+ recognition.onerror=event=>{
+  geniaAIRecognitionError=event.error||'';
+  if(event.error==='not-allowed'||event.error==='service-not-allowed'){
+   geniaAIVoiceConversation=false;status.textContent='Permetti a Chrome di usare il microfono per continuare.';
+  }else if(event.error!=='no-speech'&&event.error!=='aborted'){
+   status.textContent='Il microfono ha avuto un problema. Riprovo ad ascoltare…';
+  }
+ };
+ recognition.onend=()=>{
+   if(geniaAIRecognition===recognition)geniaAIRecognition=null;
+   if(sent)return;
+   button.classList.remove('recording');button.textContent='〰';
+   if(hadSpeech&&String(input.value||finalText).trim()){
+    if(!silenceTimer)finishAfterSilence();
+    return;
+   }
+   if(silenceTimer){clearTimeout(silenceTimer);silenceTimer=null;}
+   if(geniaAIVoiceConversation&&geniaAIVoiceEnabled){
+    if(geniaAIRecognitionError==='not-allowed'||geniaAIRecognitionError==='service-not-allowed')return;
+    status.textContent='Genia ti ascolta…';
+    setTimeout(()=>startGeniaAIListening(),geniaAIRecognitionError==='no-speech'?900:500);
+   }else if(!hadSpeech&&status.textContent.indexOf('Riprovo')<0){
+    status.textContent='Non ho riconosciuto parole. Premi il microfono e riprova.';
+   }
+  };;
+ try{recognition.start()}catch(err){
+  if(geniaAIRecognition===recognition)geniaAIRecognition=null;
+  button.classList.remove('recording');button.textContent='〰';
+  status.textContent='Non riesco ad avviare il microfono. Premi di nuovo il microfono.';
+ }
+}
+function removeGeniaSpeechEmoji(text){
+ return String(text||'')
+  .replace(/https?:\/\/\S+/gi,' ')
+  .replace(/!\[[^\]]*\]\([^)]*\)/g,' ')
+  .replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
+  .replace(/<[^>]*>/g,' ')
+  .replace(/:[a-z0-9_+-]{2,}:/gi,' ')
+  .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u20E3\uFE0E\uFE0F\u200D]/gu,' ')
+  .replace(/[\u2600-\u27BF]/g,' ')
+  .replace(/[\\*_#>`~|]/g,' ')
+  .replace(/\s{2,}/g,' ')
+  .trim();
+}
+function isGeniaConversationFarewell(text){
+ const value=normalizeGeniaVoiceText(String(text||''))
+  .toLocaleLowerCase('it-IT')
+  .replace(/[’']/g,"'")
+  .replace(/[.,!?…;:]+/g,' ')
+  .replace(/\s+/g,' ')
+  .trim();
+ if(!value)return false;
+ // Congedi espliciti, riconosciuti anche se sono la prima frase pronunciata.
+ const explicitFarewell=/^(?:(?:no|no grazie|no grazie mille|no niente|niente|non serve|non mi serve|non ho altro|non ho altre domande|lascia stare|ok|okay|va bene|perfetto|bene|a posto|grazie|molte grazie|ti ringrazio)\s+)*(?:ciao\s+(?:a presto|alla prossima|ci sentiamo|ci vediamo|buona giornata|buona serata|buonanotte)|ciao\s+e\s+grazie|arrivederci|a presto|a dopo|alla prossima|ci sentiamo|ci vediamo|ci aggiorniamo|ti saluto|un saluto|buon proseguimento|buona continuazione|buon lavoro|buona giornata|buona serata|buonanotte|basta così|basta|stop|fine|per oggi basta|per ora basta|per adesso è tutto|è tutto|abbiamo finito|chiudi conversazione)(?:\s+(?:genia|e grazie|grazie|a presto))*$/;
+ if(explicitFarewell.test(value))return true;
+ // "Ciao", "grazie", "niente" da soli sono ambigui: all'avvio salutano;
+ // dopo almeno uno scambio possono invece indicare che l'utente ha finito.
+ const hasPreviousExchange=geniaAIVoiceConversation?geniaAIVoiceSessionHasExchange:geniaAIHistory.filter(item=>item&&['user','model'].includes(item.role)).length>1;
+ if(!hasPreviousExchange)return false;
+ return /^(?:(?:no|ok|okay|va bene|d'accordo|perfetto|bene|grazie|molte grazie|ti ringrazio|a posto|niente|no niente|non serve|non mi serve|per oggi basta|per ora basta|abbiamo finito)\s+)*(?:ciao|ciao genia|arrivederci|a presto|a dopo|alla prossima|ci sentiamo|ci vediamo|buona giornata|buona serata|buonanotte|basta così|basta|stop|fine)(?:\s+(?:genia|e grazie|grazie|a presto))*$/.test(value)
+  || /^(?:ok|okay|va bene|d'accordo|perfetto|bene|grazie|molte grazie|ti ringrazio|a posto|niente|no niente|no grazie|niente grazie|non serve|non mi serve|non ho altro|non ho altre domande|per oggi basta|per ora basta|per adesso è tutto|è tutto|abbiamo finito|basta così|basta|stop|fine)$/.test(value);
+}
+window.geniaStartNativeVoiceSession=function(){
+ geniaAIVoiceEnabled=true;geniaAIVoiceConversation=true;geniaAIVoiceSessionHasExchange=false;
+ try{localStorage.setItem('genia_ai_voice_enabled','true')}catch{}
+ updateGeniaAIVoiceButton();startGeniaAIListening();
+};
+window.geniaNativeNotificationPermission=function(granted){
+ const status=$('notificationStatus');
+ if(status)status.textContent=granted?'Permesso notifiche Android attivo. Gli appuntamenti con promemoria verranno programmati sul telefono.':'Permesso notifiche negato. Attivalo nelle impostazioni Android di Genia.';
+ if(granted)syncNativeReminders();
+};
+window.geniaOpenNativeEvent=function(eventId){
+ const ev=events.find(e=>String(e.cloudId||e.id)===String(eventId));
+ if(!ev)return;
+ selected=ev.date;view=new Date(ev.date+'T12:00:00');render();showEventSavedToast(ev,'reminder');
+};
+window.geniaNativeVoiceStatus=function(message){
+ const status=$('geniaAIStatus');if(status)status.textContent=String(message||'');
+};
+window.geniaNativeVoiceInput=function(text){
+ if(!geniaAIVoiceConversation)return;
+ const input=$('geniaAIInput'),button=$('geniaAIMic'),status=$('geniaAIStatus');
+ if(!input)return;
+ input.value=normalizeGeniaVoiceText(String(text||'')).trim();
+ if(button){button.classList.remove('recording');button.textContent='〰'}
+ if(!input.value){if(geniaAIVoiceConversation)startGeniaAIListening();return}
+ if(status)status.textContent='Invio del messaggio…';
+ sendGeniaAIMessage();
+};
+window.geniaNativeVoiceError=function(error){
+ const status=$('geniaAIStatus'),button=$('geniaAIMic');
+ if(button){button.classList.remove('recording');button.textContent='〰'}
+ if(error===6||error===7||error==='empty'){
+  geniaAIVoiceConversation=false;stopGeniaAIListening();releaseGeniaAIWakeLock();
+  if(status)status.textContent='Conversazione terminata per inattività. Genia torna in ascolto.';
+  if(window.GeniaNative)window.GeniaNative.startWakeWord();
+ }else{
+  if(status)status.textContent='Non riesco a riconoscere la voce. Premi il microfono e riprova.';
+  if(geniaAIVoiceConversation)startGeniaAIListening();
+ }
+};
+function speakGeniaAIReply(text){
+ if(!geniaAIVoiceEnabled){
+  if(geniaAIVoiceConversation)startGeniaAIListening();
+  return;
+ }
+ stopGeniaAIListening();stopGeniaAIVoice();
+ const spoken=removeGeniaSpeechEmoji(String(text||'').replace(/Genia/gi,'Genìa'));
+ if(!spoken){if(geniaAIVoiceConversation)startGeniaAIListening();return}
+ if(window.GeniaNative){
+  acquireGeniaAIWakeLock();
+  window.GeniaNative.speakText(spoken);
+  return;
+ }
+ if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
+  const status=$('geniaAIStatus');if(status)status.textContent='Sintesi vocale non disponibile in questo browser.';
+  if(geniaAIVoiceConversation)startGeniaAIListening();
+  return;
+ }
+ const utterance=new SpeechSynthesisUtterance(spoken);
+ utterance.lang='it-IT';utterance.rate=1.0;utterance.pitch=1;
+ const voices=window.speechSynthesis.getVoices();
+ const italian=voices.find(v=>/^it(-|_)/i.test(v.lang));
+ if(italian)utterance.voice=italian;
+ utterance.onstart=()=>acquireGeniaAIWakeLock();
+ utterance.onend=()=>{if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening();else if(window.GeniaNative)window.GeniaNative.startWakeWord()};
+ utterance.onerror=()=>{const status=$('geniaAIStatus');if(status)status.textContent='Non riesco a riprodurre la voce. Controlla il volume multimediale.';if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening();else if(window.GeniaNative)window.GeniaNative.startWakeWord()};
+ window.speechSynthesis.speak(utterance);
+}
+window.geniaNativeSpeechFinished=function(success){
+ if(!success){const status=$('geniaAIStatus');if(status)status.textContent='Sintesi vocale Android non disponibile. Controlla il motore vocale e il volume multimediale.'}
+ if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening();
+ else if(window.GeniaNative)window.GeniaNative.startWakeWord();
+};
+async function copyGeniaAIMessage(text,button){
+ const original=button.textContent;
+ try{
+  if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text)}
+  else{
+   const area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.opacity='0';document.body.append(area);area.select();
+   const copied=document.execCommand('copy');area.remove();if(!copied)throw new Error('Copia non disponibile');
+  }
+  button.textContent='Copiato ✓';const status=$('geniaAIStatus');if(status)status.textContent='Risposta copiata negli appunti.';
+  setTimeout(()=>{if(button.isConnected)button.textContent=original},1600);
+ }catch(err){
+  const status=$('geniaAIStatus');if(status)status.textContent='Non sono riuscita a copiare il messaggio. Riprova.';
+ }
+}
+let geniaAIPendingAttachment=null;
+async function loadGeniaAIScript(src){
+ return new Promise((resolve,reject)=>{
+  const existing=[...document.scripts].find(x=>x.src===src);
+  if(existing){if(existing.dataset.loaded==='true')return resolve();existing.addEventListener('load',resolve,{once:true});existing.addEventListener('error',reject,{once:true});return;}
+  const script=document.createElement('script');script.src=src;script.async=true;
+  script.onload=()=>{script.dataset.loaded='true';resolve()};script.onerror=reject;document.head.append(script);
+ });
+}
+async function readGeniaAIFile(file){
+ if(!file)throw new Error('Seleziona un file.');
+ if(file.size>6*1024*1024)throw new Error('Il file supera 6 MB. Riduci le dimensioni e riprova.');
+ const name=file.name||'documento',lower=name.toLocaleLowerCase('it-IT');
+ if(/\.(jpe?g|png|pdf)$/i.test(lower)){
+  const mime=/\.pdf$/i.test(lower)?'application/pdf':/\.png$/i.test(lower)?'image/png':'image/jpeg';
+  const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(new Error('Non riesco a leggere il file.'));reader.readAsDataURL(file)});
+  return {name,attachments:[{mimeType:mime,data:String(dataUrl).split(',')[1]||''}],attachmentText:''};
+ }
+ if(/\.txt$|\.csv$/i.test(lower))return {name,attachments:[],attachmentText:await file.text()};
+ if(/\.xlsx$/i.test(lower)){
+  await loadGeniaAIScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+  if(!window.XLSX)throw new Error('Non riesco ad aprire il file Excel.');
+  const book=window.XLSX.read(await file.arrayBuffer(),{type:'array'});
+  const text=book.SheetNames.map(sheet=>'FOGLIO: '+sheet+'\n'+window.XLSX.utils.sheet_to_csv(book.Sheets[sheet])).join('\n\n');
+  return {name,attachments:[],attachmentText:text};
+ }
+ if(/\.docx$/i.test(lower)){
+  await loadGeniaAIScript('https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js');
+  if(!window.mammoth)throw new Error('Non riesco ad aprire il documento Word.');
+  const result=await window.mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});
+  return {name,attachments:[],attachmentText:result.value||''};
+ }
+ throw new Error('Formato non supportato. Usa JPG, PNG, PDF, TXT, CSV, XLSX o DOCX.');
+}
+async function handleGeniaAIAttachment(file){
+ const status=$('geniaAIStatus'),info=$('geniaAIAttachmentInfo'),input=$('geniaAIInput');
+ try{
+  status.textContent='Sto preparando il file…';
+  const parsed=await readGeniaAIFile(file);
+  geniaAIPendingAttachment=parsed;
+  info.hidden=false;info.textContent='📎 '+parsed.name+' · pronto per l’analisi';
+  input.value='Analizza il file allegato. Estrai i compleanni oppure i turni di lavoro, prepara un riepilogo da controllare e NON inserire ancora nulla nel calendario: aspetta la mia conferma.';
+  await sendGeniaAIMessage();
+ }catch(err){status.textContent=err.message||'Non riesco a leggere questo file.'}
+}
+function renderGeniaAIChat(){
+ const log=$('geniaAIChat');if(!log)return;
+ log.replaceChildren();
+ if(!geniaAIHistory.length){
+  const welcome=document.createElement('div');welcome.className='genia-ai-msg model';welcome.textContent='Ciao! Sono Genia. Puoi scrivermi oppure premere il microfono per dettare un messaggio.';log.append(welcome);
+ }else{
+  geniaAIHistory.slice(-24).forEach(item=>{
+   const bubble=document.createElement('div');bubble.className='genia-ai-msg '+(item.role==='user'?'user':'model');bubble.textContent=item.text;
+   if(item.role==='model'){
+    const wrap=document.createElement('div');wrap.className='genia-ai-answer';wrap.append(bubble);
+    const copy=document.createElement('button');copy.type='button';copy.className='genia-ai-copy';copy.textContent='Copia';copy.setAttribute('aria-label','Copia tutta la risposta di Genia');
+    copy.addEventListener('click',()=>copyGeniaAIMessage(item.text,copy));wrap.append(copy);log.append(wrap);
+   }else log.append(bubble);
+  });
+ }
+ log.scrollTop=log.scrollHeight;
+ renderGeniaAIConversationList();
+}
+async function sendGeniaAIMessage(){
+ const input=$('geniaAIInput'),status=$('geniaAIStatus'),send=$('geniaAISend'),mic=$('geniaAIMic');
+ const message=input.value.trim();if(!message)return;
+ if(!currentUser||!supabaseClient){status.textContent='Per usare Genia AI accedi prima con il tuo account Genia.';return}
+ loadGeniaAIHistory();
+ geniaAIHistory.push({role:'user',text:message});saveGeniaAIHistory();renderGeniaAIChat();
+ input.value='';send.disabled=true;mic.disabled=true;status.textContent='Genia sta pensando…';
+ if(isGeniaConversationFarewell(message)){
+  geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();
+  const farewell='Va bene, a presto!';geniaAIHistory.push({role:'model',text:farewell});geniaAIHistory=geniaAIHistory.slice(-24);saveGeniaAIHistory();renderGeniaAIChat();
+  status.textContent='Conversazione conclusa. Genia torna in ascolto.';
+  send.disabled=false;mic.disabled=false;speakGeniaAIReply(farewell);
+  return;
+ }
+ try{
+  const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
+  if(sessionError||!session?.access_token)throw new Error('Sessione scaduta. Esci e accedi nuovamente.');
+  const confirmText=/^(s[iì]|confermo|conferma|procedi|vai|ok|va bene|sì, procedi)[.! ]*$/i.test(message);
+  const cancelText=/^(no|annulla|cancella|lascia stare)[.! ]*$/i.test(message);
+  const confirmToken=geniaAIPendingAction&&confirmText?geniaAIPendingAction:null;
+  if(cancelText){clearGeniaAIPendingAction();geniaAIPendingAttachment=null;const fileInfo=$('geniaAIAttachmentInfo');if(fileInfo){fileInfo.hidden=true;fileInfo.textContent=''}}
+  const response=await fetch(SUPABASE_URL+'/functions/v1/genia-ai',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},
+   body:JSON.stringify({messages:geniaAIHistory.slice(-16),...(confirmToken?{confirm_action:confirmToken}:{}),...(geniaAIPendingAttachment?{attachments:geniaAIPendingAttachment.attachments,attachment_text:geniaAIPendingAttachment.attachmentText}: {})})
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.error||'Servizio AI momentaneamente non disponibile.');
+  if(typeof result.reply!=='string'||!result.reply.trim())throw new Error('Genia non ha restituito una risposta. Riprova.');
+  if(result.action?.type==='pending_update'&&typeof result.action.token==='string')saveGeniaAIPendingAction(result.action.token);
+  if(['updated','deleted','birthday_updated','birthday_deleted','birthday_created'].includes(result.action?.type))clearGeniaAIPendingAction();
+  if(geniaAIVoiceConversation)geniaAIVoiceSessionHasExchange=true;
+  geniaAIHistory.push({role:'model',text:result.reply.trim()});geniaAIHistory=geniaAIHistory.slice(-24);saveGeniaAIHistory();renderGeniaAIChat();
+  speakGeniaAIReply(result.reply.trim());
+  const actionType=result.action?.type||'';
+  if(confirmText&&['created','birthday_created'].includes(actionType)){geniaAIPendingAttachment=null;const fileInfo=$('geniaAIAttachmentInfo');if(fileInfo){fileInfo.hidden=true;fileInfo.textContent=''}}
+  if(['birthday_created','birthday_updated','birthday_deleted'].includes(actionType)){
+    status.textContent='Rubrica compleanni aggiornata. Aggiorno il calendario…';
+    try{await loadCloudBirthdays();status.textContent='Rubrica compleanni aggiornata correttamente.'}
+    catch(refreshErr){console.warn('Genia AI: aggiornamento rubrica compleanni',refreshErr);status.textContent='Modifica salvata. Riapri la rubrica per aggiornare la vista.'}
+  }else if(['created','updated','deleted'].includes(actionType)){
+    status.textContent=actionType==='deleted'?'Appuntamento eliminato. Sincronizzo Google…':actionType==='updated'?'Appuntamento aggiornato. Sincronizzo Google…':'Appuntamento salvato in Genia. Aggiorno il calendario e provo la sincronizzazione Google…';
+    try{await syncGoogleCalendar(false);await pullCloudEvents();status.textContent=actionType==='deleted'?'Appuntamento eliminato. Genia Calendar è aggiornato.':actionType==='updated'?'Appuntamento aggiornato. Genia Calendar è aggiornato.':'Appuntamento salvato. Genia Calendar è aggiornato.'}
+    catch(syncErr){console.warn('Genia AI: aggiornamento calendario dopo l’operazione',syncErr);status.textContent='Modifica salvata in Genia. La sincronizzazione può essere riprovata dal pulsante Google.'}
+  }else status.textContent='Genia è pronta. Puoi continuare la conversazione.';
+ }catch(err){
+  console.error('Genia AI:',err);
+  geniaAIHistory.push({role:'model',text:'Non sono riuscita a rispondere: '+(err.message||'errore di connessione')});saveGeniaAIHistory();renderGeniaAIChat();
+  status.textContent='Controlla la connessione e la configurazione AI.';
+ }finally{send.disabled=false;mic.disabled=false;input.focus()}
+}
+updateGeniaAIVoiceButton();
+$('geniaAIAttach').addEventListener('click',()=>$('geniaAIFile').click());
+$('geniaAIFile').addEventListener('change',event=>{const file=event.target.files?.[0];event.target.value='';if(file)handleGeniaAIAttachment(file)});
+$('geniaAIHistoryToggle').addEventListener('click',openGeniaAIConversations);
+$('geniaAIHistoryClose').addEventListener('click',closeGeniaAIConversations);
+$('geniaAINewChat').addEventListener('click',startNewGeniaAIConversation);
+$('geniaAIVoiceToggle').addEventListener('click',()=>{
+ geniaAIVoiceEnabled=!geniaAIVoiceEnabled;
+ try{localStorage.setItem('genia_ai_voice_enabled',String(geniaAIVoiceEnabled))}catch{}
+ if(!geniaAIVoiceEnabled){geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock()}
+ updateGeniaAIVoiceButton();
+ $('geniaAIStatus').textContent=geniaAIVoiceEnabled?'Voce attivata. Premi una volta il microfono per iniziare la conversazione vocale.':'Voce disattivata. Genia continuerà a rispondere per iscritto.';
+});
+$('geniaAIVoiceStop').addEventListener('click',()=>{
+ geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();
+ $('geniaAIStatus').textContent='Conversazione vocale fermata.';
+});
+$('geniaAISend').addEventListener('click',sendGeniaAIMessage);
+$('geniaAIInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();sendGeniaAIMessage()}});
+$('geniaAIMic').addEventListener('click',()=>{
+ const status=$('geniaAIStatus'),button=$('geniaAIMic');
+ if(window.GeniaNative){
+  if(geniaAIVoiceConversation){geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();status.textContent='Conversazione vocale fermata.';return;}
+  geniaAIVoiceEnabled=true;geniaAIVoiceSessionHasExchange=false;geniaAIVoiceConversation=true;updateGeniaAIVoiceButton();startGeniaAIListening();return;
+ }
+ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(geniaAIRecognition){
+  geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();
+  status.textContent='Conversazione vocale fermata.';return;
+ }
+ if(!SpeechRecognition){status.textContent='Il riconoscimento vocale non è supportato. Prova con Chrome aggiornato.';return}
+ if(!geniaAIVoiceEnabled){
+  geniaAIVoiceEnabled=true;
+  try{localStorage.setItem('genia_ai_voice_enabled','true')}catch{}
+  updateGeniaAIVoiceButton();
+ }
+ stopGeniaAIVoice();geniaAIVoiceSessionHasExchange=false;geniaAIVoiceConversation=true;acquireGeniaAIWakeLock();startGeniaAIListening();return;
+ if(!SpeechRecognition){status.textContent='La dettatura vocale non è supportata da questo browser. Prova con Chrome aggiornato.';return}
+ const recognition=new SpeechRecognition();geniaAIRecognition=recognition;
+ recognition.lang='it-IT';recognition.interimResults=true;recognition.continuous=false;
+ let finalText='';
+ button.classList.add('recording');button.textContent='■';status.textContent='Ti ascolto… parla adesso.';
+ recognition.onresult=event=>{
+  let interim='';
+  for(let i=event.resultIndex;i<event.results.length;i++){
+   const transcript=event.results[i][0].transcript;
+   if(event.results[i].isFinal)finalText+=transcript+' ';else interim+=transcript;
+  }
+  $('geniaAIInput').value=(finalText+interim).trim();
+ };
+ recognition.onerror=event=>{status.textContent=event.error==='not-allowed'?'Consenti a Chrome l’accesso al microfono.':'Non ho riconosciuto la voce. Avvicinati al microfono e riprova.'};
+ recognition.onend=()=>{
+  if(geniaAIRecognition===recognition)geniaAIRecognition=null;
+  button.classList.remove('recording');button.textContent='🎙';
+  if(finalText.trim()){status.textContent='Messaggio dettato. Premi invia per parlare con Genia.';$('geniaAIInput').focus()}
+  else if(status.textContent==='Ti ascolto… parla adesso.')status.textContent='Non ho rilevato parole. Riprova.';
+ };
+ try{recognition.start()}catch(err){geniaAIRecognition=null;button.classList.remove('recording');button.textContent='🎙';status.textContent='Impossibile avviare il microfono.'}
+});
+
+
+render();$('eventDate').value=selected;
+
+// Apertura diretta della sezione Genia AI dai pulsanti del widget Android.
+// Il widget non conserva credenziali: la chat usa la normale sessione Genia del browser.
+const geniaWidgetMode=new URLSearchParams(window.location.search).get('geniaWidget');
+if(geniaWidgetMode==='chat'||geniaWidgetMode==='voice'){
+ window.addEventListener('load',()=>{
+  setTimeout(()=>{
+   const panel=document.querySelector('.genia-ai');
+   if(panel)panel.scrollIntoView({behavior:'smooth',block:'center'});
+   if(geniaWidgetMode==='voice'){
+    setTimeout(()=>{const mic=$('geniaAIMic');if(mic)mic.click()},450);
+   }else{
+    const input=$('geniaAIInput');
+    if(input)input.focus({preventScroll:true});
+   }
+  },900);
+ });
+}
+
+// Registro turni: usa gli eventi già presenti, senza creare un archivio parallelo.
+let workWeekOffset=0;
+function isWorkShiftEvent(ev){
+ const title=String(ev.title||'').toLocaleLowerCase('it-IT').trim();
+ const notes=String(ev.notes||'').toLocaleLowerCase('it-IT');
+ // Conta soltanto turni riconoscibili: evita di sommare appuntamenti generici
+ // come colloqui di lavoro, riunioni o servizi prenotati.
+ return !ev.isHoliday && ev.calendarId!=='birthdays' && (
+  notes.includes('turno aggiunto tramite selezione turni') ||
+  notes.includes('turno di lavoro importato da genia') ||
+  /^(turno|riposo)(?:\b|\s)/.test(title) ||
+  ev.calendarId==='work'
+ );
+}
+function workShiftMinutes(ev){
+ if(ev.allDay||/^riposo$/i.test(String(ev.title||'').trim()))return 0;
+ return eventDuration(ev);
+}
+function formatWorkHours(minutes){
+ const h=Math.floor(minutes/60),m=minutes%60;
+ return h+' h'+(m?' '+m+' min':'');
+}
+function renderWorkShiftWorkspace(){
+ const all=events.filter(isWorkShiftEvent).sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'').localeCompare(b.time||''));
+ const mondayOf=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
+ const weekStart=mondayOf(new Date());weekStart.setDate(weekStart.getDate()+workWeekOffset*7);
+ const weekEnd=new Date(weekStart);weekEnd.setDate(weekEnd.getDate()+6);
+ const startKey=iso(weekStart),endKey=iso(weekEnd);
+ const weekly=all.filter(e=>e.date>=startKey&&e.date<=endKey);
+ $('workWeekLabel').textContent=weekStart.toLocaleDateString('it-IT',{day:'2-digit',month:'short'})+' – '+weekEnd.toLocaleDateString('it-IT',{day:'2-digit',month:'long',year:'numeric'});
+ $('workWeekHours').textContent=formatWorkHours(weekly.reduce((n,e)=>n+workShiftMinutes(e),0));
+ $('workWeekList').innerHTML=weekly.length?weekly.map(e=>'<div class="eventrow"><div><b>'+esc(new Date(e.date+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'}))+' · '+esc(e.title)+'</b><span class="muted">'+(e.allDay?'Riposo / tutto il giorno':esc((e.time||'')+' – '+eventEndTime(e)))+'</span></div><strong>'+ (workShiftMinutes(e)?formatWorkHours(workShiftMinutes(e)):'—')+'</strong></div>').join(''):'<div class="empty">Nessun turno registrato in questa settimana.</div>';
+ const monthInput=$('workMonthSelect');
+ if(monthInput&&!monthInput.value){const d=new Date();monthInput.value=iso(new Date(d.getFullYear(),d.getMonth(),1)).slice(0,7);}
+ const month=monthInput?.value||iso(new Date()).slice(0,7);
+ const monthly=all.filter(e=>e.date.startsWith(month));
+ $('workMonthHours').textContent=formatWorkHours(monthly.reduce((n,e)=>n+workShiftMinutes(e),0));
+ $('workMonthList').innerHTML=monthly.length?monthly.map(e=>'<div class="eventrow"><div><b>'+esc(new Date(e.date+'T12:00:00').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'}))+' · '+esc(e.title)+'</b><span class="muted">'+(e.allDay?'Riposo':esc((e.time||'')+' – '+eventEndTime(e)))+'</span></div><strong>'+(workShiftMinutes(e)?formatWorkHours(workShiftMinutes(e)):'—')+'</strong></div>').join(''):'<div class="empty">Nessun turno registrato nel mese selezionato.</div>';
+}
+document.getElementById('workWeekPrev')?.addEventListener('click',()=>{workWeekOffset--;renderWorkShiftWorkspace()});
+document.getElementById('workWeekNext')?.addEventListener('click',()=>{workWeekOffset++;renderWorkShiftWorkspace()});
+document.getElementById('workMonthSelect')?.addEventListener('change',renderWorkShiftWorkspace);
+
+// Scorciatoie della schermata iniziale: riutilizzano i moduli già presenti.
+(function(){
+ const openDrawer=()=>{
+  const drawer=document.getElementById('sideDrawer'),backdrop=document.getElementById('drawerBackdrop'),menu=document.getElementById('menuBtn');
+  drawer?.classList.add('open');backdrop?.classList.add('open');menu?.setAttribute('aria-expanded','true');
+ };
+ document.getElementById('homeNewEvent')?.addEventListener('click',()=>{
+  document.querySelector('[data-genia-section="calendar"]')?.click();
+  setTimeout(()=>document.getElementById('newEvent')?.click(),100);
+ });
+ document.getElementById('homeImportFile')?.addEventListener('click',()=>document.getElementById('geniaAIAttach')?.click());
+ document.getElementById('homeOpenSettings')?.addEventListener('click',()=>{
+  openDrawer();setTimeout(()=>document.querySelector('.notification-tools')?.scrollIntoView({behavior:'smooth',block:'start'}),100);
+ });
+})();
+
+// Navigazione della nuova schermata iniziale. I moduli esistenti vengono riutilizzati,
+// senza duplicare o azzerare i dati già salvati.
+(function(){
+ const home=document.getElementById('homeDashboard');
+ const calendar=document.getElementById('calendarWorkspace');
+ const birthdays=document.getElementById('birthdaysWorkspace');
+ const workShifts=document.getElementById('workShiftsWorkspace');
+ const birthdayTools=document.querySelector('.birthday-tools');
+ const birthdayHost=document.getElementById('birthdayWorkspaceContent');
+ if(birthdayTools&&birthdayHost)birthdayHost.appendChild(birthdayTools);
+ function show(view){
+  home.hidden=view!=='home';
+  calendar.hidden=view!=='calendar';
+  birthdays.hidden=view!=='birthdays';
+  workShifts.hidden=view!=='workshifts';
+  if(view==='workshifts')renderWorkShiftWorkspace();
+  window.scrollTo({top:0,behavior:'smooth'});
+ }
+ document.querySelectorAll('[data-genia-section]').forEach(button=>{
+  button.addEventListener('click',()=>{
+   const section=button.getAttribute('data-genia-section');
+   show(section==='home'?'home':section==='calendar'?'calendar':section==='workshifts'?'workshifts':'birthdays');
+   if(typeof closeDrawer==='function')closeDrawer();
+  });
+ });
+ document.getElementById('backHomeCalendar')?.addEventListener('click',()=>show('home'));
+ document.getElementById('backHomeBirthdays')?.addEventListener('click',()=>show('home'));
+ document.getElementById('backHomeWorkShifts')?.addEventListener('click',()=>show('home'));
+})();
+
+(function(){
+ const status=document.getElementById('geniaBackupStatus');
+ const exportButton=document.getElementById('geniaExportBackup');
+ const importInput=document.getElementById('geniaImportBackup');
+ const setStatus=(message)=>{if(status)status.textContent=message};
+ const accountId=()=>currentUser?.id||'offline';
+ const allowedKeys=()=>{
+  const suffix=accountId();
+  return ['genia_calendars','genia_events','genia_calendar_notification_settings','genia_ai_voice_enabled',
+   birthdayStorageKey(),'genia_ai_chat_'+suffix,'genia_ai_conversations_'+suffix,'genia_ai_active_'+suffix];
+ };
+ if(exportButton)exportButton.addEventListener('click',()=>{
+  try{
+   const keys=allowedKeys(),data={};
+   keys.forEach(key=>{const raw=localStorage.getItem(key);if(raw!==null)data[key]=JSON.parse(raw)});
+   if(!Object.keys(data).length)throw new Error('Non ci sono ancora dati locali da salvare.');
+   const backup={format:'genia-calendar-backup',schemaVersion:2,createdAt:new Date().toISOString(),accountId:accountId(),data};
+   const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
+   const url=URL.createObjectURL(blob),link=document.createElement('a');
+   link.href=url;link.download='genia-backup-'+new Date().toISOString().slice(0,10)+'.json';
+   document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+   setStatus('Copia di sicurezza creata: include calendari, appuntamenti, compleanni, preferenze e conversazioni Genia presenti su questo dispositivo.');
+  }catch(error){console.error('Genia backup export:',error);setStatus(error.message||'Non è stato possibile creare il backup.')}
+ });
+ if(importInput)importInput.addEventListener('change',async()=>{
+  const file=importInput.files&&importInput.files[0];if(!file)return;
+  try{
+   if(file.size>15*1024*1024)throw new Error('Il file supera il limite di 15 MB.');
+   const backup=JSON.parse(await file.text());
+   if(!backup||backup.format!=='genia-calendar-backup'||![1,2].includes(backup.schemaVersion)||!backup.data||typeof backup.data!=='object'||Array.isArray(backup.data))throw new Error('Il file non è un backup Genia valido o appartiene a una versione non supportata.');
+   if(backup.schemaVersion===2&&backup.accountId!==accountId())throw new Error('Questo backup appartiene a un altro account. Accedi con lo stesso account Genia usato per crearlo.');
+   const data={...backup.data},keys=allowedKeys(),birthdayKey=birthdayStorageKey();
+   // Versione 1 usava una chiave compleanni generica: migra solo quel dato nel profilo corrente.
+   if(backup.schemaVersion===1&&Object.prototype.hasOwnProperty.call(data,'genia_birthdays')){
+    if(data[birthdayKey]===undefined)data[birthdayKey]=data.genia_birthdays;
+    delete data.genia_birthdays;
+   }
+   for(const key of Object.keys(data))if(!keys.includes(key))throw new Error('Il backup contiene dati di un altro account o voci non riconosciute: nessun dato è stato modificato.');
+   if(data.genia_calendars!==undefined&&(!Array.isArray(data.genia_calendars)||data.genia_calendars.some(c=>!c||typeof c.id!=='string'||typeof c.name!=='string')))throw new Error('Elenco calendari non valido: nessun dato è stato modificato.');
+   if(data.genia_events!==undefined&&(!Array.isArray(data.genia_events)||data.genia_events.some(e=>!e||typeof e.id!=='string'||typeof e.date!=='string')))throw new Error('Elenco appuntamenti non valido: nessun dato è stato modificato.');
+   if(data[birthdayKey]!==undefined&&(!Array.isArray(data[birthdayKey])||data[birthdayKey].some(person=>!person||typeof person!=='object')))throw new Error('Rubrica compleanni non valida: nessun dato è stato modificato.');
+   if(data.genia_calendar_notification_settings!==undefined&&(!data.genia_calendar_notification_settings||typeof data.genia_calendar_notification_settings!=='object'||Array.isArray(data.genia_calendar_notification_settings)))throw new Error('Preferenze notifiche non valide: nessun dato è stato modificato.');
+   if(data.genia_ai_voice_enabled!==undefined&&typeof data.genia_ai_voice_enabled!=='boolean')throw new Error('Preferenza vocale non valida: nessun dato è stato modificato.');
+   if(!Object.keys(data).length)throw new Error('Il backup è vuoto.');
+   if(!confirm('Vuoi ripristinare questa copia? I dati locali presenti nel file verranno sostituiti. Se necessario, esporta prima una copia dello stato attuale.')){setStatus('Ripristino annullato. I dati non sono stati modificati.');return}
+   keys.forEach(key=>{if(Object.prototype.hasOwnProperty.call(data,key))localStorage.setItem(key,JSON.stringify(data[key]))});
+   setStatus('Ripristino completato. Genia si riavvierà per caricare i dati.');
+   setTimeout(()=>window.location.reload(),700);
+  }catch(error){console.error('Genia backup import:',error);setStatus(error.message||'File non valido. I dati non sono stati modificati.')}
+  finally{importInput.value=''}
+ });
+})();
+
