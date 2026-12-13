@@ -33,6 +33,7 @@ import android.widget.Button;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.widget.ScrollView;
+import android.widget.Toast;
 
 import androidx.browser.customtabs.CustomTabsIntent;
 
@@ -431,10 +432,25 @@ public class MainActivity extends Activity {
 
     private void startWakeWordService() {
         Intent i = new Intent(this, WakeWordService.class).setAction(WakeWordService.ACTION_START);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i); else startService(i);
-        wakeEnabled = true;
-        if (wakeButton != null) wakeButton.setText("🎙 Impostazioni voce");
-        if (wakeStatus != null) wakeStatus.setText("Avvio richiesto. Controlla la notifica persistente di Genia per confermare che l’ascolto sia attivo.");
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i); else startService(i);
+            wakeEnabled = true;
+            if (wakeButton != null) wakeButton.setText("🎙 Impostazioni voce");
+            if (wakeStatus != null) wakeStatus.setText("Avvio del servizio richiesto. Attendi il caricamento del modello vocale e verifica la notifica di Genia.");
+            Toast.makeText(this, "Genia sta avviando l’ascolto vocale…", Toast.LENGTH_LONG).show();
+        } catch (SecurityException error) {
+            wakeEnabled = false;
+            String detail = error.getMessage() == null ? "" : " " + error.getMessage();
+            String message = "Android ha bloccato l’avvio del microfono." + detail;
+            if (wakeStatus != null) wakeStatus.setText(message);
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        } catch (RuntimeException error) {
+            wakeEnabled = false;
+            String message = "Impossibile avviare il servizio vocale: " +
+                    (error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
+            if (wakeStatus != null) wakeStatus.setText(message);
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        }
     }
 
     private void handleLaunchIntent(Intent intent) {
