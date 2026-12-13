@@ -3,7 +3,6 @@ package it.genia.widget;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
-import android.content.ActivityNotFoundException;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -162,7 +161,7 @@ public class MainActivity extends Activity {
                 } catch (RuntimeException error) {
                     pendingFileChooserCallback = null;
                     filePathCallback.onReceiveValue(null);
-                    return false;
+                    return true;
                 }
             }
         });
