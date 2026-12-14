@@ -71,23 +71,29 @@ async function fetchAllCloudEvents(columns='*',orderBy='starts_at'){
 function dedupeLocalEvents(list,preferredCloudIds=new Set()){
  const unique=new Map();
  for(const ev of list){
-  // Le copie dello stesso impegno possono avere ID cloud diversi o metadati
-  // locali non identici: la chiave visibile usa calendario, titolo, giorno e ora.
+  // Deduplica soltanto copie realmente equivalenti: titolo e ora non bastano.
+  // Note, durata, fine, promemoria e calendario distinguono impegni diversi.
+  const duration=Number(ev.durationMinutes)>0?Math.min(1440,Number(ev.durationMinutes)):(ev.allDay?1440:60);
+  const reminders=Array.isArray(ev.reminderOffsets)
+   ?[...new Set(ev.reminderOffsets.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<=40320))].sort((a,b)=>a-b)
+   :[];
   const key=JSON.stringify([
-   String(ev.calendarId||''),String(ev.title||'').trim().toLocaleLowerCase('it-IT'),
-   String(ev.date||''),ev.allDay?'all-day':String(ev.time||''),
-   !!ev.allDay
+   String(ev.calendarId||''),
+   String(ev.title||'').trim().toLocaleLowerCase('it-IT'),
+   String(ev.date||''),
+   !!ev.allDay,
+   ev.allDay?String(ev.endDate||''):String(ev.time||''),
+   duration,
+   String(ev.notes||'').trim(),
+   reminders
   ]);
   const old=unique.get(key);
   if(!old){unique.set(key,ev);continue;}
   const oldPreferred=old.cloudId&&preferredCloudIds.has(old.cloudId);
   const newPreferred=ev.cloudId&&preferredCloudIds.has(ev.cloudId);
-  // Conserva una sola copia e privilegia quella collegata a un record cloud.
+  // Per copie identiche conserva il collegamento cloud già valido.
   if(newPreferred&&!oldPreferred){unique.set(key,ev);continue;}
   if(!old.cloudId&&ev.cloudId)old.cloudId=ev.cloudId;
-  if((!old.notes||old.notes==='')&&ev.notes)old.notes=ev.notes;
-  if((!old.durationMinutes||old.durationMinutes===60)&&ev.durationMinutes)old.durationMinutes=ev.durationMinutes;
-  if(!old.endDate&&ev.endDate)old.endDate=ev.endDate;
  }
  return Array.from(unique.values());
 }
@@ -141,16 +147,10 @@ async function syncGoogleCalendar(showResult=false){
    }
    if(!response.ok||!result.ok)throw new Error(result.error||'Sincronizzazione Google non riuscita.');
    await pullCloudEvents();
-   let removedShiftCopies=0;
-   try{
-    removedShiftCopies=await cleanupGoogleDuplicatesAutomatically(session.access_token);
-   }catch(cleanupError){
-    console.warn('Genia: pulizia duplicati turni Google',cleanupError);
-    $('googleCalendarNotice').textContent='Sincronizzazione completata. Pulizia duplicati turni da completare: '+(cleanupError.message||'riprova alla prossima apertura')+'.';
-   }
+   // La sincronizzazione ordinaria non elimina mai eventi da Google.
+   // Le eventuali pulizie dei duplicati dovranno essere separate e confermate.
    const stamp=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
-   if(removedShiftCopies>0)$('googleCalendarNotice').textContent='Sincronizzato alle '+stamp+'. Eliminate '+removedShiftCopies+' copie duplicate dei turni di lavoro.';
-   else if(!String($('googleCalendarNotice').textContent||'').includes('Pulizia duplicati turni da completare'))$('googleCalendarNotice').textContent='Sincronizzato alle '+stamp+'. Importati: '+result.imported+' · Inviati a Google: '+result.uploaded+' · Aggiornati: '+(Number(result.updated_from_google||0)+Number(result.updated_in_google||0))+'.';
+   $('googleCalendarNotice').textContent='Sincronizzato alle '+stamp+'. Importati: '+Number(result.imported||0)+' · Inviati a Google: '+Number(result.uploaded||0)+' · Aggiornati: '+(Number(result.updated_from_google||0)+Number(result.updated_in_google||0))+'.';
    $('accountStatus').textContent=currentUser.email+' · Google sincronizzato';
    if(showResult)alert('Sincronizzazione completata. Nuovi da Google: '+result.imported+'. Inviati a Google: '+result.uploaded+'. Modifiche aggiornate: '+(Number(result.updated_from_google||0)+Number(result.updated_in_google||0))+'.');
   }catch(err){
@@ -218,37 +218,8 @@ function startGoogleAutoSync(){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentUser)syncGoogleCalendar(false)});
 }
 startGoogleAutoSync();
-async function cleanupGoogleDuplicatesAutomatically(accessToken){
- const cleanupKey='genia-google-cleanup-v5-'+currentUser.id;
- try{if(localStorage.getItem(cleanupKey)==='done')return 0;}catch(_){}
- let remaining=1,totalDeleted=0,lockRetries=0;
- while(remaining>0){
-  const response=await fetch(SUPABASE_URL+'/functions/v1/google-calendar-cleanup',{
-   method:'POST',
-   headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken,'apikey':SUPABASE_KEY},
-   body:JSON.stringify({batch_size:1200})
-  });
-  const result=await response.json().catch(()=>({}));
-  if(response.status===409){
-   lockRetries++;
-   if(lockRetries>24)throw new Error('Un’altra sincronizzazione sta usando Google Calendar. Riprova tra qualche minuto.');
-   $('googleCalendarNotice').textContent='Sto completando in automatico il controllo dei duplicati Google…';
-   await new Promise(resolve=>setTimeout(resolve,5000));
-   continue;
-  }
-  if(!response.ok||!result.ok)throw new Error(result.error||'Controllo automatico dei duplicati non riuscito.');
-  lockRetries=0;
-  totalDeleted+=Number(result.deleted||0);
-  remaining=Number(result.remaining||0);
-  if(totalDeleted||remaining){
-   $('googleCalendarNotice').textContent='Pulizia automatica Google: eliminate '+totalDeleted+' copie duplicate. Controllo residui: '+remaining+'.';
-  }
-  if(Number(result.failed||0)>0)throw new Error('Google non ha consentito di eliminare '+result.failed+' copie duplicate.');
-  if(remaining>0&&Number(result.deleted||0)===0)throw new Error('La pulizia automatica non sta avanzando. Riproverò alla prossima sincronizzazione.');
- }
- try{localStorage.setItem(cleanupKey,'done');}catch(_){}
- return totalDeleted;
-}
+// La pulizia dei duplicati Google non viene eseguita automaticamente.
+// La funzione server resta separata per eventuali interventi manuali e verificati.
 async function syncLocalToCloud(eventIds=null){
  if(!currentUser)return;
  const targeted=Array.isArray(eventIds);
