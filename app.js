@@ -91,8 +91,10 @@ function dedupeLocalEvents(list,preferredCloudIds=new Set()){
   if(!old){unique.set(key,ev);continue;}
   const oldPreferred=old.cloudId&&preferredCloudIds.has(old.cloudId);
   const newPreferred=ev.cloudId&&preferredCloudIds.has(ev.cloudId);
-  // Per copie identiche conserva il collegamento cloud già valido.
-  if(newPreferred&&!oldPreferred){unique.set(key,ev);continue;}
+  const pending=!!old.pendingSync||!!ev.pendingSync;
+  // Per copie identiche conserva il collegamento cloud e le modifiche locali in attesa.
+  if(newPreferred&&!oldPreferred){ev.pendingSync=pending;unique.set(key,ev);continue;}
+  old.pendingSync=pending;
   if(!old.cloudId&&ev.cloudId)old.cloudId=ev.cloudId;
  }
  return Array.from(unique.values());
@@ -105,12 +107,13 @@ async function pullCloudEvents(){
  const allowedIds=new Set(calendars.map(c=>c.cloudId).filter(Boolean));
  const remoteEvents=(allEvents||[]).filter(x=>allowedIds.has(x.calendar_id));
  const remoteIds=new Set(remoteEvents.map(x=>x.id));
- events=events.filter(e=>!e.cloudId||!allowedIds.has(calendars.find(c=>c.id===e.calendarId)?.cloudId)||remoteIds.has(e.cloudId));
+ events=events.filter(e=>e.pendingSync||!e.cloudId||!allowedIds.has(calendars.find(c=>c.id===e.calendarId)?.cloudId)||remoteIds.has(e.cloudId));
  for(const ev of remoteEvents){
   const c=calendars.find(x=>x.cloudId===ev.calendar_id);
   if(!c)continue;
   const dt=cloudLocalDate(ev.starts_at);
   const existing=events.find(x=>x.cloudId===ev.id);
+  if(existing?.pendingSync)continue;
   const duration=ev.ends_at?Math.max(5,Math.round((new Date(ev.ends_at)-new Date(ev.starts_at))/60000)):60;
   const item={id:ev.id,cloudId:ev.id,title:ev.title,date:dt.date,time:ev.all_day?'':dt.time,durationMinutes:duration,allDay:!!ev.all_day,endDate:ev.ends_at?cloudLocalDate(ev.ends_at).date:null,calendarId:c.id,notes:ev.description||'',reminderOffsets:Array.isArray(ev.reminder_offsets)?ev.reminder_offsets:[]};
   if(existing)Object.assign(existing,item);else events.push(item);
@@ -220,6 +223,17 @@ function startGoogleAutoSync(){
 startGoogleAutoSync();
 // La pulizia dei duplicati Google non viene eseguita automaticamente.
 // La funzione server resta separata per eventuali interventi manuali e verificati.
+function cloudEventMatches(existing,row){
+ const sameInstant=(a,b)=>{const x=new Date(a||'').getTime(),y=new Date(b||'').getTime();return Number.isFinite(x)&&Number.isFinite(y)&&x===y;};
+ const reminders=value=>Array.isArray(value)?[...new Set(value.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<=40320))].sort((a,b)=>a-b):[];
+ return !!existing&&String(existing.calendar_id||'')===String(row.calendar_id||'')&&
+  String(existing.title||'')===String(row.title||'')&&
+  String(existing.description||'')===String(row.description||'')&&
+  !!existing.all_day===!!row.all_day&&
+  sameInstant(existing.starts_at,row.starts_at)&&sameInstant(existing.ends_at,row.ends_at)&&
+  String(existing.timezone||'Europe/Rome')===String(row.timezone||'Europe/Rome')&&
+  JSON.stringify(reminders(existing.reminder_offsets))===JSON.stringify(reminders(row.reminder_offsets));
+}
 async function syncLocalToCloud(eventIds=null){
  if(!currentUser)return;
  const targeted=Array.isArray(eventIds);
@@ -252,7 +266,7 @@ async function syncLocalToCloud(eventIds=null){
   // Anche gli invii mirati leggono tutti gli eventi cloud: se l'ID locale
   // non è ancora collegato (o è andato perso), il confronto per impronta
   // recupera l'evento esistente invece di inserirne una seconda copia.
-  const cloudRows=await fetchAllCloudEvents('id,calendar_id,title,starts_at,ends_at,reminder_offsets,description,all_day');
+  const cloudRows=await fetchAllCloudEvents('id,calendar_id,title,starts_at,ends_at,reminder_offsets,description,all_day,timezone');
   const remoteById=new Map((cloudRows||[]).map(x=>[x.id,x]));
   const fingerprint=(calendarId,title,start,end,description,allDay)=>JSON.stringify([calendarId,title||'',start||'',end||'',description||'',!!allDay]);
   const remoteByFingerprint=new Map();
@@ -276,7 +290,10 @@ async function syncLocalToCloud(eventIds=null){
    const reminderOffsets=Array.isArray(e.reminderOffsets)?[...new Set(e.reminderOffsets.map(Number).filter(x=>Number.isInteger(x)&&x>=0&&x<=40320))]:[];
    const row={calendar_id:c.cloudId,created_by:currentUser.id,title:e.title,description:e.notes||null,starts_at:start,ends_at:end,timezone:'Europe/Rome',all_day:!!e.allDay,reminder_offsets:reminderOffsets};
    let existing=e.cloudId?remoteById.get(e.cloudId):null;
-   if(e.cloudId&&!existing)e.cloudId=null;
+   if(e.cloudId&&!existing){
+    if(!e.pendingSync)continue;
+    e.cloudId=null;
+   }
    if(!e.cloudId){
     existing=remoteByFingerprint.get(fingerprint(c.cloudId,e.title,start,end,e.notes,e.allDay));
     if(existing)e.cloudId=existing.id;
@@ -284,7 +301,9 @@ async function syncLocalToCloud(eventIds=null){
    const oldReminderSignature=existing?JSON.stringify([existing.starts_at,existing.reminder_offsets||[]]):'';
    let result;
    if(e.cloudId&&existing){
-    result=await supabaseClient.from('events').update(row).eq('id',e.cloudId).select().single();
+    if(cloudEventMatches(existing,row))result={data:existing,error:null};
+    else if(!e.pendingSync)continue;
+    else result=await supabaseClient.from('events').update(row).eq('id',e.cloudId).select().single();
    }else if(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(e.id||''))){
     // The local UUID is also the cloud primary key: retries or two open tabs
     // cannot insert a second cloud row for the same Genia event.
@@ -295,6 +314,7 @@ async function syncLocalToCloud(eventIds=null){
    }
    if(result.error)throw result.error;
    e.cloudId=result.data.id;
+   e.pendingSync=false;
    const newReminderSignature=JSON.stringify([start,reminderOffsets]);
    if(oldReminderSignature!==newReminderSignature){
     const {error:deleteReminderError}=await supabaseClient.from('reminders').delete().eq('event_id',e.cloudId).is('delivered_at',null);
@@ -334,10 +354,12 @@ async function bootstrapCloud(user){
  const {error}=await supabaseClient.from('profiles').upsert({id:user.id,display_name:user.email},{onConflict:'id'});
  if(error){$('accountStatus').textContent=user.email+' · errore profilo';console.error('Genia profile:',error);return;}
  cloudUserId=user.id;
+ // Prima acquisisci le modifiche Google; poi invia le modifiche locali in attesa.
+ await syncGoogleCalendar(false);
  await syncLocalToCloud();
  openNotificationEventFromUrl();
  await loadCloudBirthdays();
-  await loadNotificationSettings();
+ await loadNotificationSettings();
 }
 function showApp(user){
  currentUser=user||null;
@@ -521,6 +543,10 @@ function syncNativeReminders(){
  catch(err){console.warn('Genia: sincronizzazione promemoria Android',err);}
 }
 function save(eventIds=null){
+ if(Array.isArray(eventIds)&&eventIds.length){
+  const changed=new Set(eventIds.map(String));
+  events.forEach(ev=>{if(changed.has(String(ev.id)))ev.pendingSync=true;});
+ }
  events=dedupeLocalEvents(events);
  try{
   localStorage.setItem('genia_calendars',JSON.stringify(calendars));
