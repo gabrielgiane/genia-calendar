@@ -71,8 +71,8 @@ jobs:
           grep -q 'android:scheme="it.genia.widget"' android-widget/app/src/main/AndroidManifest.xml
           grep -q 'android:host="auth-callback"' android-widget/app/src/main/AndroidManifest.xml
           grep -q 'it.genia.widget://auth-callback' index.html
-          grep -q 'geniaHandleNativeAuthCallback' index.html
-          grep -q 'imhuiwzyrucesxtdfpdj.supabase.co' index.html
+          grep -q 'geniaHandleNativeAuthCallback' app.js
+          grep -q 'imhuiwzyrucesxtdfpdj.supabase.co' app.js
           curl --fail --silent --show-error --location --output /dev/null https://gabrielgiane.github.io/genia-calendar/
           sha256sum "$APK"
       - uses: actions/upload-artifact@v4
