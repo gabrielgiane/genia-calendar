@@ -98,6 +98,7 @@ for marker in ("<html lang=\"it\"", "Genia Calendar AI", "geniaHandleNativeAuthC
 android_manifest = (ROOT / "android-widget/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 main_activity = (ROOT / "android-widget/app/src/main/java/it/genia/widget/MainActivity.java").read_text(encoding="utf-8")
 android_gradle = (ROOT / "android-widget/app/build.gradle").read_text(encoding="utf-8")
+android_strings = (ROOT / "android-widget/app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
 workflow = (ROOT / ".github/workflows/build-genia-widget.yml").read_text(encoding="utf-8")
 google_sync = (ROOT / "supabase/functions/google-calendar-sync/index.ts").read_text(encoding="utf-8")
 genia_ai = (ROOT / "supabase/functions/genia-ai/index.ts").read_text(encoding="utf-8")
@@ -109,6 +110,8 @@ if "vosk-android" in android_gradle or "model-it" in workflow:
     raise SystemExit("Le dipendenze del servizio wake-word non devono essere incluse.")
 if "versionCode 9" not in android_gradle or "versionName '2.5.0'" not in android_gradle:
     raise SystemExit("Versione Android non aggiornata.")
+if '<string name="app_name">Genia Calendar AI</string>' not in android_strings:
+    raise SystemExit("Nome Android non aggiornato a Genia Calendar AI.")
 for section in ("calendarWorkspace", "birthdaysWorkspace", "workShiftsWorkspace", "deadlinesWorkspace"):
     if f'id="{section}"' not in html:
         raise SystemExit(f"Sezione Genia mancante: {section}")
