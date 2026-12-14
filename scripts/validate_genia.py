@@ -127,12 +127,9 @@ if "proposedDescription" not in genia_ai or "[GENIA_SCADENZA]" not in genia_ai:
     raise SystemExit("L'assistente AI deve preservare i metadati interni delle scadenze.")
 if "eventVisibleNotes" not in application or "renderDeadlinesWorkspace" not in application:
     raise SystemExit("La sezione Scadenze deve restare integrata nel calendario.")
-if "genia_cycle_records_" not in application or "data-genia-section=\\"cycle\\"" not in html:
+if "genia_cycle_records_" not in application or 'data-genia-section="cycle"' not in html:
     raise SystemExit("Il registro ciclo deve essere privato, separato per account e raggiungibile dal menu.")
 if "Prossimo inizio stimato" not in (ROOT / "menstrual-cycle.js").read_text(encoding="utf-8"):
     raise SystemExit("La sezione ciclo deve mostrare una previsione chiaramente indicata come stima.")
-
-if "eventVisibleNotes" not in application or "renderDeadlinesWorkspace" not in application:
-    raise SystemExit("La sezione Scadenze deve restare integrata nel calendario.")
 
 print(f"OK: {len(parser.scripts)} script inline, service worker, manifest, sezioni, sincronizzazione e wake-word removal validati.")
