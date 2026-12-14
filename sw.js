@@ -1,4 +1,4 @@
-const CACHE_NAME = "genia-calendar-v8";
+const CACHE_NAME = "genia-calendar-v9";
 
 self.addEventListener("install", event => {
   event.waitUntil(self.skipWaiting());
