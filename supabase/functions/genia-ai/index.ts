@@ -239,7 +239,7 @@ async function readCalendarEvents(args: Record<string, unknown>, authHeader: str
       timezone: "Europe/Rome",
       all_day: !!event.all_day,
       location: event.location || null,
-      description: event.description || null,
+      description: String(event.description || '').replace(/^\[GENIA_SCADENZA\]\s*/, '').trim() || null,
     })),
   };
 }
@@ -344,7 +344,7 @@ async function prepareCalendarEventUpdate(a:Record<string,unknown>,auth:string,k
  const r=await fetch(u,{headers:h});if(!r.ok)throw Error("Non riesco a verificare l'appuntamento.");const rows=await r.json();if(!Array.isArray(rows)||rows.length!==1)throw Error("Non trovo un unico appuntamento accessibile. Specifica meglio quale vuoi modificare.");
  const c=rows[0],st=romeDateTimeParts(c.starts_at),en=c.ends_at?romeDateTimeParts(c.ends_at):{date:st.date,time:""},date=typeof a.date==="string"&&a.date?a.date:st.date,all=typeof a.all_day==="boolean"?a.all_day:!!c.all_day,start=all?"00:00":(typeof a.start_time==="string"&&a.start_time?a.start_time:st.time),starts_at=romeLocalDateTimeToIso(date,start);
  let ends_at:string|null;if(all)ends_at=romeLocalDateTimeToIso(addDays(date,1),"00:00");else{let end=typeof a.end_time==="string"&&a.end_time?a.end_time:en.time;if(!end)end=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Rome",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(Date.parse(starts_at)+3600000));const endDate=end<=start?addDays(date,1):date;ends_at=romeLocalDateTimeToIso(endDate,end);const duration=(Date.parse(ends_at)-Date.parse(starts_at))/60000;if(!Number.isFinite(duration)||duration<=0||duration>1440)throw Error("La durata deve essere compresa tra 1 minuto e 24 ore.");}
- const title=typeof a.title==="string"&&a.title.trim()?a.title.trim().slice(0,200):c.title,description=typeof a.description==="string"?(a.description.trim().slice(0,4000)||null):c.description,location=typeof a.location==="string"?(a.location.trim().slice(0,500)||null):c.location,offsets=Array.isArray(a.reminder_offsets)?[...new Set(a.reminder_offsets.map(Number).filter((n:number)=>Number.isInteger(n)&&n>=0&&n<=40320))]:(Array.isArray(c.reminder_offsets)?c.reminder_offsets:[30]);
+ const title=typeof a.title==="string"&&a.title.trim()?a.title.trim().slice(0,200):c.title,proposedDescription=typeof a.description==="string"?(a.description.trim().slice(0,4000)||null):c.description,description=String(c.description||'').includes('[GENIA_SCADENZA]')&&!String(proposedDescription||'').includes('[GENIA_SCADENZA]')?'[GENIA_SCADENZA]'+(proposedDescription?'\n'+proposedDescription:''):proposedDescription,location=typeof a.location==="string"?(a.location.trim().slice(0,500)||null):c.location,offsets=Array.isArray(a.reminder_offsets)?[...new Set(a.reminder_offsets.map(Number).filter((n:number)=>Number.isInteger(n)&&n>=0&&n<=40320))]:(Array.isArray(c.reminder_offsets)?c.reminder_offsets:[30]);
  const patch={title,description,location,starts_at,ends_at,all_day:all,timezone:"Europe/Rome",reminder_offsets:offsets,updated_at:new Date().toISOString()},token=await signAction({kind:"calendar_event_update",user_id:userId,event_id:id,patch,offsets,exp:Date.now()+300000},secret);
  return{prepared:true,token,event_id:id,before:{title:c.title,date:st.date,start:st.time,end:en.time},after:{title,date,start:all?null:start,end:all?null:romeDateTimeParts(ends_at).time,all_day:all}};
 }
