@@ -91,8 +91,26 @@ json.loads(MANIFEST.read_text(encoding="utf-8"))
 html = INDEX.read_text(encoding="utf-8")
 application = (ROOT / "app.js").read_text(encoding="utf-8")
 combined = html + application
-for marker in ("<html lang=\"it\"", "Genia AI", "geniaHandleNativeAuthCallback"):
+for marker in ("<html lang=\"it\"", "Genia Calendar AI", "geniaHandleNativeAuthCallback"):
     if marker not in combined:
         raise SystemExit(f"Controllo regressione fallito: marker mancante: {marker}")
 
-print(f"OK: {len(parser.scripts)} script inline, service worker e manifest validati.")
+android_manifest = (ROOT / "android-widget/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+main_activity = (ROOT / "android-widget/app/src/main/java/it/genia/widget/MainActivity.java").read_text(encoding="utf-8")
+android_gradle = (ROOT / "android-widget/app/build.gradle").read_text(encoding="utf-8")
+workflow = (ROOT / ".github/workflows/build-genia-widget.yml").read_text(encoding="utf-8")
+if "WakeWordService" in android_manifest or "WakeWordService" in main_activity or "startWakeWord" in application:
+    raise SystemExit("Il servizio di attivazione continua «Ciao Genia» deve essere assente.")
+if "startSpeechInput" not in main_activity or "startSpeechInput" not in application:
+    raise SystemExit("La dettatura vocale dentro Genia deve restare disponibile.")
+if "vosk-android" in android_gradle or "model-it" in workflow:
+    raise SystemExit("Le dipendenze del servizio wake-word non devono essere incluse.")
+if "versionCode 9" not in android_gradle or "versionName '2.5.0'" not in android_gradle:
+    raise SystemExit("Versione Android non aggiornata.")
+for section in ("calendarWorkspace", "birthdaysWorkspace", "workShiftsWorkspace", "deadlinesWorkspace"):
+    if f'id="{section}"' not in html:
+        raise SystemExit(f"Sezione Genia mancante: {section}")
+if any(marker in html.lower() for marker in ("gestione finanze", "carta fedeltà", "economia personale")):
+    raise SystemExit("Le sezioni Finanze e Carte fedeltà devono restare separate/rimosse.")
+
+print(f"OK: {len(parser.scripts)} script inline, service worker, manifest, sezioni e wake-word removal validati.")
