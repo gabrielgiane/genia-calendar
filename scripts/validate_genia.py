@@ -57,7 +57,7 @@ class ScriptExtractor(HTMLParser):
 def run(command):
     subprocess.run(command, check=True, cwd=ROOT)
 
-for required in (INDEX, SW, MANIFEST, ROOT / "app.js"):
+for required in (INDEX, SW, MANIFEST, ROOT / "app.js", ROOT / "menstrual-cycle.js"):
     if not required.is_file():
         raise SystemExit(f"File obbligatorio mancante: {required.relative_to(ROOT)}")
 
@@ -112,7 +112,7 @@ if "versionCode 9" not in android_gradle or "versionName '2.5.0'" not in android
     raise SystemExit("Versione Android non aggiornata.")
 if '<string name="app_name">Genia Calendar AI</string>' not in android_strings:
     raise SystemExit("Nome Android non aggiornato a Genia Calendar AI.")
-for section in ("calendarWorkspace", "birthdaysWorkspace", "workShiftsWorkspace", "deadlinesWorkspace"):
+for section in ("calendarWorkspace", "birthdaysWorkspace", "workShiftsWorkspace", "deadlinesWorkspace", "cycleWorkspace"):
     if f'id="{section}"' not in html:
         raise SystemExit(f"Sezione Genia mancante: {section}")
 if any(marker in html.lower() for marker in ("gestione finanze", "carta fedeltà", "economia personale")):
@@ -125,6 +125,13 @@ if "localDataIsNewer" not in google_sync or "Completa prima le eliminazioni rich
     raise SystemExit("La sincronizzazione Google deve rispettare le modifiche locali e le eliminazioni confermate.")
 if "proposedDescription" not in genia_ai or "[GENIA_SCADENZA]" not in genia_ai:
     raise SystemExit("L'assistente AI deve preservare i metadati interni delle scadenze.")
+if "eventVisibleNotes" not in application or "renderDeadlinesWorkspace" not in application:
+    raise SystemExit("La sezione Scadenze deve restare integrata nel calendario.")
+if "genia_cycle_records_" not in application or "data-genia-section=\\"cycle\\"" not in html:
+    raise SystemExit("Il registro ciclo deve essere privato, separato per account e raggiungibile dal menu.")
+if "Prossimo inizio stimato" not in (ROOT / "menstrual-cycle.js").read_text(encoding="utf-8"):
+    raise SystemExit("La sezione ciclo deve mostrare una previsione chiaramente indicata come stima.")
+
 if "eventVisibleNotes" not in application or "renderDeadlinesWorkspace" not in application:
     raise SystemExit("La sezione Scadenze deve restare integrata nel calendario.")
 
