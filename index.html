@@ -589,16 +589,24 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
     <div class="subpanel" style="margin-top:14px"><h3>Le tue scadenze</h3><div id="deadlineList" class="empty">Nessuna scadenza inserita.</div></div>
   </section>
   <section id="cycleWorkspace" class="feature-workspace" hidden>
-    <div class="workspace-head"><button class="secondary" type="button" id="backHomeCycle">← Home</button><div><h2>Ciclo mestruale</h2><p>Registra le date e consulta una stima del prossimo ciclo.</p></div></div>
-    <div class="subpanel cycle-panel"><div class="cycle-summary" id="cycleSummary"><strong>Il tuo ciclo</strong><span>Inserisci la prima data di inizio per iniziare.</span></div>
+    <div class="workspace-head"><button class="secondary" type="button" id="backHomeCycle">← Home</button><div><h2>Ciclo mestruale</h2><p>Gestisci separatamente il calendario del ciclo di più persone.</p></div></div>
+    <div class="subpanel cycle-panel">
+      <label for="cycleProfileSelect">Persona</label>
+      <div class="form-actions"><select id="cycleProfileSelect" aria-label="Seleziona persona" style="flex:1;min-width:0"></select><button type="button" class="secondary" id="cycleDeleteProfile" hidden>Elimina profilo vuoto</button></div>
+      <form id="cycleProfileForm" class="cycle-form" style="margin-top:10px">
+        <label for="cycleProfileName">Aggiungi un'altra persona</label>
+        <div class="form-actions"><input id="cycleProfileName" type="text" maxlength="40" placeholder="Nome o identificativo" required style="flex:1;min-width:0"><button type="submit">＋ Aggiungi</button></div>
+      </form>
+    </div>
+    <div class="subpanel cycle-panel" style="margin-top:12px"><div class="cycle-summary" id="cycleSummary"><strong>Il ciclo</strong><span>Inserisci la prima data di inizio per iniziare.</span></div>
       <form id="cycleForm" class="cycle-form"><label for="cycleStart">Primo giorno del ciclo</label><input id="cycleStart" type="date" required>
         <label for="cycleEnd">Ultimo giorno del flusso (facoltativo)</label><input id="cycleEnd" type="date">
         <div class="form-actions"><button type="submit">＋ Registra ciclo</button></div>
-        <p class="notice" id="cycleStatus" role="status">Le date sono salvate solo su questo dispositivo e non vengono inviate a Google Calendar.</p></form></div>
-    <div class="subpanel cycle-panel" style="margin-top:12px"><h3>Storico</h3><div id="cycleHistory" class="empty">Nessun ciclo registrato.</div></div>
-    <p class="notice">Le previsioni sono stime basate sulle date registrate e non hanno valore medico o contraccettivo. Cicli irregolari, cambiamenti o sintomi vanno valutati con un professionista sanitario.</p>
+        <p class="notice" id="cycleStatus" role="status">I dati sono salvati solo su questo dispositivo e non vengono inviati a Google Calendar.</p></form></div>
+    <div class="subpanel cycle-panel" style="margin-top:12px"><h3>Storico della persona selezionata</h3><div id="cycleHistory" class="empty">Nessun ciclo registrato.</div></div>
+    <p class="notice">Ogni persona ha uno storico e previsioni separati. Le stime non hanno valore medico o contraccettivo e non sono affidabili per evitare una gravidanza. I dati sono privati su questo dispositivo e inclusi nel backup Genia.</p>
   </section>
-  <section id="birthdaysWorkspace" class="feature-workspace" hidden>
+  id="birthdaysWorkspace" class="feature-workspace" hidden>
     <div class="workspace-head"><button class="secondary" type="button" id="backHomeBirthdays">← Home</button><div><h2>Compleanni</h2><p>Gestisci le persone e i relativi promemoria.</p></div></div>
     <div id="birthdayWorkspaceContent"></div>
   </section>
@@ -654,7 +662,7 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
 </main>
 <footer>GENIA CALENDAR AI · Il tuo calendario personale</footer>
 <script src="./app.js?v=10"></script>
-<script src="./menstrual-cycle.js?v=3"></script>
+<script src="./menstrual-cycle.js?v=4"></script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
