@@ -1708,7 +1708,7 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
  const allowedKeys=()=>{
   const suffix=accountId();
   return ['genia_calendars','genia_events','genia_calendar_notification_settings','genia_ai_voice_enabled',
-   birthdayStorageKey(),'genia_cycle_records_'+suffix,'genia_ai_chat_'+suffix,'genia_ai_conversations_'+suffix,'genia_ai_active_'+suffix];
+   birthdayStorageKey(),'genia_cycle_records_'+suffix,'genia_cycle_profiles_'+suffix,'genia_cycle_active_profile_'+suffix,'genia_ai_chat_'+suffix,'genia_ai_conversations_'+suffix,'genia_ai_active_'+suffix];
  };
  if(exportButton)exportButton.addEventListener('click',()=>{
   try{
