@@ -30,11 +30,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.widget.LinearLayout;
-import android.widget.ImageView;
-import android.widget.Button;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
-import android.widget.ScrollView;
 import android.widget.Toast;
 
 import androidx.browser.customtabs.CustomTabsIntent;
@@ -43,7 +38,6 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final int REQUEST_AUDIO = 701;
-    private static final int REQUEST_NOTIFICATIONS = 702;
     private static final int REQUEST_APP_NOTIFICATIONS = 703;
     private static final int REQUEST_FILE_CHOOSER = 704;
     private static final int REQUEST_BIRTHDAY_CONTACT = 705;
@@ -52,12 +46,7 @@ public class MainActivity extends Activity {
     private static final String APP_URL = "https://gabrielgiane.github.io/genia-calendar/";
     private WebView webView;
     private ProgressBar progress;
-    private boolean voiceOnOpen = false;
     private boolean pageReady = false;
-    private boolean wakeEnabled = false;
-    private Button wakeButton;
-    private LinearLayout setupPanel;
-    private TextView wakeStatus;
     private SpeechRecognizer speechRecognizer;
     private TextToSpeech textToSpeech;
     private boolean textToSpeechReady = false;
@@ -96,7 +85,6 @@ public class MainActivity extends Activity {
         });
         buildScreen();
         handleDeepLinkIntent(getIntent());
-        handleLaunchIntent(getIntent());
         String initialEventId = getIntent() == null ? null : getIntent().getStringExtra("genia_open_event_id");
         if (initialEventId != null) openNativeEvent(initialEventId);
         if (state == null) webView.loadUrl(APP_URL);
@@ -131,7 +119,6 @@ public class MainActivity extends Activity {
             @Override public void onPageFinished(WebView view, String url) {
                 pageReady = true;
                 if (pendingAuthCode != null) { String code = pendingAuthCode; pendingAuthCode = null; exchangeNativeAuthCode(code); }
-                if (voiceOnOpen) startVoiceFromPage();
                 if (pendingNativeEventId != null) { String eventId = pendingNativeEventId; pendingNativeEventId = null; openNativeEvent(eventId); }
             }
         });
@@ -170,14 +157,6 @@ public class MainActivity extends Activity {
             }
         });
         root.addView(webView, new FrameLayout.LayoutParams(-1,-1));
-        wakeButton = new Button(this);
-        wakeButton.setText("🎙 Impostazioni voce");
-        wakeButton.setTextSize(12);
-        wakeButton.setOnClickListener(v -> showSetupPanel(true));
-        FrameLayout.LayoutParams wp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-        wp.setMargins(0, 0, dp(16), dp(20));
-        root.addView(wakeButton, wp);
-
         LinearLayout loading = new LinearLayout(this);
         loading.setOrientation(LinearLayout.VERTICAL);
         loading.setGravity(Gravity.CENTER);
@@ -206,124 +185,8 @@ public class MainActivity extends Activity {
         progress.setMax(100);
         FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(-1, 4, Gravity.BOTTOM);
         root.addView(progress, pp);
-        buildVoiceSetupPanel(root);
         setContentView(root);
         webView.setBackgroundColor(Color.rgb(8,19,41));
-    }
-
-    private GradientDrawable rounded(int color, int strokeColor) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(dp(22));
-        if (strokeColor != 0) d.setStroke(dp(1), strokeColor);
-        return d;
-    }
-
-    private TextView setupText(String value, int size, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(value);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        t.setGravity(Gravity.CENTER);
-        return t;
-    }
-
-    private Button setupButton(String value) {
-        Button b = new Button(this);
-        b.setText(value);
-        b.setAllCaps(false);
-        b.setTextSize(15);
-        b.setTextColor(Color.WHITE);
-        b.setBackground(rounded(Color.rgb(20,126,190), 0));
-        return b;
-    }
-
-    private void buildVoiceSetupPanel(FrameLayout root) {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        setupPanel = new LinearLayout(this);
-        setupPanel.setOrientation(LinearLayout.VERTICAL);
-        setupPanel.setGravity(Gravity.CENTER);
-        setupPanel.setPadding(dp(24), dp(28), dp(24), dp(28));
-        setupPanel.setBackgroundColor(Color.rgb(7,17,38));
-
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.genia_logo);
-        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(104), dp(104));
-        logoParams.gravity = Gravity.CENTER_HORIZONTAL;
-        logoParams.bottomMargin = dp(8);
-        setupPanel.addView(logo, logoParams);
-        TextView eyebrow = setupText("GENIA AI  •  ASSISTENTE PERSONALE", 11, Color.rgb(104,205,235), true);
-        setupPanel.addView(eyebrow, new LinearLayout.LayoutParams(-1, dp(30)));
-        TextView heading = setupText("La tua voce.\nIl tuo assistente.", 29, Color.WHITE, true);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
-        hp.setMargins(0, dp(4), 0, dp(10));
-        setupPanel.addView(heading, hp);
-        TextView intro = setupText("Configura l’attivazione vocale e poi entra in Genia. Installerai e userai una sola applicazione.", 15, Color.rgb(180,198,222), false);
-        intro.setPadding(dp(4), 0, dp(4), dp(22));
-        setupPanel.addView(intro, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(20), dp(20), dp(20), dp(20));
-        card.setBackground(rounded(Color.rgb(15,35,65), Color.rgb(37,76,112)));
-        TextView cardTitle = setupText("ATTIVAZIONE VOCALE", 12, Color.rgb(95,210,245), true);
-        cardTitle.setGravity(Gravity.START);
-        card.addView(cardTitle);
-        TextView phrase = setupText("«Ciao Genia»", 25, Color.WHITE, true);
-        phrase.setGravity(Gravity.START);
-        LinearLayout.LayoutParams phraseP = new LinearLayout.LayoutParams(-1, -2);
-        phraseP.setMargins(0, dp(8), 0, dp(4));
-        card.addView(phrase, phraseP);
-        TextView details = setupText("Il telefono riconosce la frase in locale. Non è prevista una registrazione biometrica della tua voce in questa versione.", 13, Color.rgb(178,197,221), false);
-        details.setGravity(Gravity.START);
-        card.addView(details);
-        wakeStatus = setupText("Microfono non ancora attivato", 13, Color.rgb(255,205,120), true);
-        wakeStatus.setGravity(Gravity.START);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
-        sp.setMargins(0, dp(18), 0, dp(8));
-        card.addView(wakeStatus, sp);
-        Button activate = setupButton("Attiva ascolto «Ciao Genia»");
-        card.addView(activate, new LinearLayout.LayoutParams(-1, dp(54)));
-        activate.setOnClickListener(v -> {
-            wakeStatus.setText("Richiesta di attivazione in corso…");
-            ensureWakeWordPermissionAndStart();
-        });
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
-        cp.setMargins(0, dp(4), 0, dp(18));
-        setupPanel.addView(card, cp);
-
-        Button exactAlarms = setupButton("Attiva promemoria puntuali");
-        exactAlarms.setBackground(rounded(Color.rgb(42,72,108), Color.rgb(65,111,153)));
-        LinearLayout.LayoutParams alarmParams = new LinearLayout.LayoutParams(-1, dp(50));
-        alarmParams.setMargins(0, 0, 0, dp(12));
-        setupPanel.addView(exactAlarms, alarmParams);
-        exactAlarms.setOnClickListener(v -> requestExactAlarmPermission());
-
-        Button enter = setupButton("Entra in Genia AI");
-        enter.setBackground(rounded(Color.rgb(29,171,139), 0));
-        setupPanel.addView(enter, new LinearLayout.LayoutParams(-1, dp(56)));
-        enter.setOnClickListener(v -> {
-            getSharedPreferences("genia_native", MODE_PRIVATE).edit().putBoolean("voice_setup_seen", true).apply();
-            showSetupPanel(false);
-        });
-        TextView foot = setupText("Genia usa Internet per chat, calendario e sincronizzazione. L’ascolto della frase di attivazione avviene sul telefono quando il servizio è attivo.", 12, Color.rgb(135,157,187), false);
-        foot.setPadding(dp(8), dp(18), dp(8), 0);
-        setupPanel.addView(foot, new LinearLayout.LayoutParams(-1, -2));
-
-        scroll.addView(setupPanel);
-        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-        boolean seen = getSharedPreferences("genia_native", MODE_PRIVATE).getBoolean("voice_setup_seen", false);
-        scroll.setVisibility(seen ? View.GONE : View.VISIBLE);
-        setupPanel.setTag(scroll);
-    }
-
-    private void showSetupPanel(boolean show) {
-        if (setupPanel == null) return;
-        View scroll = (View) setupPanel.getTag();
-        if (scroll != null) scroll.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
     private boolean handleUrl(Uri uri) {
@@ -355,12 +218,12 @@ public class MainActivity extends Activity {
 
     private void requestExactAlarmPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            if (wakeStatus != null) wakeStatus.setText("Su questa versione di Android i promemoria puntuali sono già supportati.");
+            Toast.makeText(this, "I promemoria puntuali sono già supportati su questa versione di Android.", Toast.LENGTH_LONG).show();
             return;
         }
         android.app.AlarmManager alarms = (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
         if (alarms == null || alarms.canScheduleExactAlarms()) {
-            if (wakeStatus != null) wakeStatus.setText("Promemoria puntuali già autorizzati.");
+            Toast.makeText(this, "I promemoria puntuali sono già autorizzati.", Toast.LENGTH_SHORT).show();
             return;
         }
         try {
@@ -368,100 +231,7 @@ public class MainActivity extends Activity {
                     Uri.parse("package:" + getPackageName()));
             startActivity(settings);
         } catch (Exception error) {
-            if (wakeStatus != null) wakeStatus.setText("Apri Impostazioni Android → Accesso speciale → Sveglie e promemoria → Genia.");
-        }
-    }
-
-    private void ensureWakeWordPermissionAndStart() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
-            return;
-        }
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
-            return;
-        }
-        if (!areGeniaNotificationsEnabled()) {
-            if (wakeStatus != null) wakeStatus.setText("Le notifiche di Genia sono disattivate. Attivale nelle impostazioni e poi ripremi il pulsante.");
-            openGeniaNotificationSettings();
-            return;
-        }
-        startWakeWordService();
-    }
-
-    private boolean areGeniaNotificationsEnabled() {
-        android.app.NotificationManager manager = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (manager == null || !manager.areNotificationsEnabled()) return false;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            android.app.NotificationChannel channel = manager.getNotificationChannel("genia_wake_word");
-            return channel == null || channel.getImportance() != android.app.NotificationManager.IMPORTANCE_NONE;
-        }
-        return true;
-    }
-
-    private void openGeniaNotificationSettings() {
-        try {
-            Intent settings;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                settings = new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS);
-                settings.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
-                settings.putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, "genia_wake_word");
-            } else if (Build.VERSION.SDK_INT >= 26) {
-                settings = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
-                settings.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
-            } else {
-                settings = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:" + getPackageName()));
-            }
-            startActivity(settings);
-        } catch (Exception error) {
-            try {
-                startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:" + getPackageName())));
-            } catch (Exception ignored) { }
-        }
-    }
-
-    private void toggleWakeWord() {
-        if (wakeEnabled) {
-            stopService(new Intent(this, WakeWordService.class));
-            wakeEnabled = false;
-            wakeButton.setText("🎙 Impostazioni voce");
-            if (wakeStatus != null) wakeStatus.setText("Ascolto disattivato");
-        } else {
-            ensureWakeWordPermissionAndStart();
-        }
-    }
-
-    private void startWakeWordService() {
-        Intent i = new Intent(this, WakeWordService.class).setAction(WakeWordService.ACTION_START);
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i); else startService(i);
-            wakeEnabled = true;
-            if (wakeButton != null) wakeButton.setText("🎙 Impostazioni voce");
-            if (wakeStatus != null) wakeStatus.setText("Avvio del servizio richiesto. Attendi il caricamento del modello vocale e verifica la notifica di Genia.");
-            Toast.makeText(this, "Genia sta avviando l’ascolto vocale…", Toast.LENGTH_LONG).show();
-        } catch (SecurityException error) {
-            wakeEnabled = false;
-            String detail = error.getMessage() == null ? "" : " " + error.getMessage();
-            String message = "Android ha bloccato l’avvio del microfono." + detail;
-            if (wakeStatus != null) wakeStatus.setText(message);
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-        } catch (RuntimeException error) {
-            wakeEnabled = false;
-            String message = "Impossibile avviare il servizio vocale: " +
-                    (error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
-            if (wakeStatus != null) wakeStatus.setText(message);
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void handleLaunchIntent(Intent intent) {
-        if (intent == null) return;
-        voiceOnOpen = "voice".equals(intent.getStringExtra("genia_mode"));
-        if (voiceOnOpen) { stopService(new Intent(this, WakeWordService.class)); wakeEnabled = false; if (wakeButton != null) wakeButton.setText("🎙 Impostazioni voce"); }
-        if (voiceOnOpen && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
+            Toast.makeText(this, "Apri Impostazioni Android → Accesso speciale → Sveglie e promemoria → Genia.", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -530,11 +300,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void startVoiceFromPage() {
-        voiceOnOpen = false;
-        webView.postDelayed(() -> webView.evaluateJavascript("if(window.geniaStartNativeVoiceSession)window.geniaStartNativeVoiceSession();", null), 900);
-    }
-
     private void handleDeepLinkIntent(Intent intent) {
         if (intent == null || intent.getData() == null) return;
         Uri data = intent.getData();
@@ -595,28 +360,21 @@ public class MainActivity extends Activity {
             handleDeepLinkIntent(intent);
             return;
         }
-        handleLaunchIntent(intent);
         String eventId = intent.getStringExtra("genia_open_event_id");
         if (eventId != null) openNativeEvent(eventId);
-        if (pageReady && voiceOnOpen) startVoiceFromPage();
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == REQUEST_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
-            if (voiceOnOpen) { if (pageReady) startVoiceFromPage(); }
-            else { ensureWakeWordPermissionAndStart(); if (wakeStatus != null) wakeStatus.setText("Permesso microfono concesso. Avvio dell’ascolto…"); }
+        if (requestCode == REQUEST_AUDIO) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+                startNativeSpeechInput();
+            } else if (webView != null) {
+                webView.evaluateJavascript("if(window.geniaNativeVoiceError)window.geniaNativeVoiceError('permission');", null);
+            }
         } else if (requestCode == REQUEST_APP_NOTIFICATIONS) {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
             if (webView != null) webView.evaluateJavascript("if(window.geniaNativeNotificationPermission)window.geniaNativeNotificationPermission(" + granted + ");", null);
-        } else if (requestCode == REQUEST_NOTIFICATIONS) {
-            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED
-                    && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && !voiceOnOpen) {
-                ensureWakeWordPermissionAndStart();
-            } else {
-                if (wakeStatus != null) wakeStatus.setText("Android non ha autorizzato le notifiche. Apri le impostazioni di Genia, attiva le notifiche e poi riprova.");
-                openGeniaNotificationSettings();
-            }
         }
     }
 
@@ -654,13 +412,8 @@ public class MainActivity extends Activity {
                 }
             });
         }
-        @android.webkit.JavascriptInterface public void startWakeWord() {
-            runOnUiThread(() -> {
-                ensureWakeWordPermissionAndStart();
-            });
-        }
-        @android.webkit.JavascriptInterface public void stopWakeWord() {
-            runOnUiThread(() -> { stopService(new Intent(MainActivity.this, WakeWordService.class)); wakeEnabled = false; if (wakeButton != null) wakeButton.setText("🎙 Impostazioni voce"); if (wakeStatus != null) wakeStatus.setText("Ascolto disattivato"); });
+        @android.webkit.JavascriptInterface public void requestExactAlarmPermission() {
+            runOnUiThread(() -> MainActivity.this.requestExactAlarmPermission());
         }
         @android.webkit.JavascriptInterface public void requestNotificationPermission() {
             runOnUiThread(() -> {
