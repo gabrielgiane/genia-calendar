@@ -258,8 +258,26 @@ Deno.serve(async (req: Request) => {
     const eventUpserts = new Map<string, any>();
     const linkUpserts: any[] = [];
     const forceUploadIds = new Set<string>();
+
+    // Completa prima le eliminazioni richieste da Genia/AI. Se si importasse
+    // prima la lista Google, un evento appena eliminato verrebbe ricreato.
+    for (const link of (initialLinks || []).filter((item: any) => item.sync_state === "pending_delete" && !item.event_id)) {
+      try {
+        await googleRequest(accessToken, "/calendars/" + encodeURIComponent(link.google_calendar_id) + "/events/" + encodeURIComponent(link.google_event_id), { method: "DELETE" });
+      } catch (err) {
+        if (![404, 410].includes((err as any).status)) throw err;
+      }
+      const { error } = await admin.from("google_calendar_event_links").update({
+        sync_state: "deleted_remote", last_synced_at: new Date().toISOString(),
+      }).eq("id", link.id).eq("user_id", user.id);
+      if (error) throw error;
+      link.sync_state = "deleted_remote";
+      link.event_id = null;
+    }
+
     for (const ge of allGoogleEvents) {
       let link = linksByRemote.get(ge.id);
+      if (link?.sync_state === "deleted_remote") continue;
       if (ge.status === "cancelled") {
         if (link) {
           const formerLocalId = link.event_id;
