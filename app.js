@@ -1606,7 +1606,7 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
   if(!title||!date||!Number.isInteger(offset)||offset<0){if(status)status.textContent='Controlla titolo, data e promemoria.';return;}
   const id=(crypto.randomUUID&&crypto.randomUUID())||String(Date.now());
   const calendarId=calendars.some(c=>c.id==='personal')?'personal':calendars.find(c=>!isProtectedCalendar(c))?.id||calendars[0]?.id;
-  const item={id,cloudId:null,title,date,time:'',durationMinutes:1440,allDay:true,endDate:null,calendarId,notes:'[GENIA_SCADENZA]'+(notes?'\n'+notes:''),reminderOffsets:[offset]};
+  const item={id,cloudId:null,title,date,time:'09:00',durationMinutes:30,allDay:false,endDate:null,calendarId,notes:'[GENIA_SCADENZA]'+(notes?'\n'+notes:''),reminderOffsets:[offset]};
   events.push(item);
   save([id]);
   e.target.reset();
