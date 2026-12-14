@@ -1307,8 +1307,7 @@ window.geniaNativeVoiceError=function(error){
  if(button){button.classList.remove('recording');button.textContent='〰'}
  if(error===6||error===7||error==='empty'){
   geniaAIVoiceConversation=false;stopGeniaAIListening();releaseGeniaAIWakeLock();
-  if(status)status.textContent='Conversazione terminata per inattività. Genia torna in ascolto.';
-  if(window.GeniaNative)window.GeniaNative.startWakeWord();
+  if(status)status.textContent='Conversazione conclusa. Premi il microfono per riprendere.';
  }else{
   if(status)status.textContent='Non riesco a riconoscere la voce. Premi il microfono e riprova.';
   if(geniaAIVoiceConversation)startGeniaAIListening();
@@ -1338,14 +1337,13 @@ function speakGeniaAIReply(text){
  const italian=voices.find(v=>/^it(-|_)/i.test(v.lang));
  if(italian)utterance.voice=italian;
  utterance.onstart=()=>acquireGeniaAIWakeLock();
- utterance.onend=()=>{if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening();else if(window.GeniaNative)window.GeniaNative.startWakeWord()};
- utterance.onerror=()=>{const status=$('geniaAIStatus');if(status)status.textContent='Non riesco a riprodurre la voce. Controlla il volume multimediale.';if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening();else if(window.GeniaNative)window.GeniaNative.startWakeWord()};
+ utterance.onend=()=>{if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening()};
+ utterance.onerror=()=>{const status=$('geniaAIStatus');if(status)status.textContent='Non riesco a riprodurre la voce. Controlla il volume multimediale.';if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening()};
  window.speechSynthesis.speak(utterance);
 }
 window.geniaNativeSpeechFinished=function(success){
  if(!success){const status=$('geniaAIStatus');if(status)status.textContent='Sintesi vocale Android non disponibile. Controlla il motore vocale e il volume multimediale.'}
  if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening();
- else if(window.GeniaNative)window.GeniaNative.startWakeWord();
 };
 async function copyGeniaAIMessage(text,button){
  const original=button.textContent;
@@ -1434,7 +1432,7 @@ async function sendGeniaAIMessage(){
  if(isGeniaConversationFarewell(message)){
   geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();
   const farewell='Va bene, a presto!';geniaAIHistory.push({role:'model',text:farewell});geniaAIHistory=geniaAIHistory.slice(-24);saveGeniaAIHistory();renderGeniaAIChat();
-  status.textContent='Conversazione conclusa. Genia torna in ascolto.';
+  status.textContent='Conversazione conclusa. Premi il microfono per riprendere.';
   send.disabled=false;mic.disabled=false;speakGeniaAIReply(farewell);
   return;
  }
