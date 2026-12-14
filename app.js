@@ -1627,6 +1627,7 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
  const birthdays=document.getElementById('birthdaysWorkspace');
  const workShifts=document.getElementById('workShiftsWorkspace');
  const deadlines=document.getElementById('deadlinesWorkspace');
+ const cycle=document.getElementById('cycleWorkspace');
  const birthdayTools=document.querySelector('.birthday-tools');
  const birthdayHost=document.getElementById('birthdayWorkspaceContent');
  if(birthdayTools&&birthdayHost)birthdayHost.appendChild(birthdayTools);
@@ -1636,6 +1637,7 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
   birthdays.hidden=view!=='birthdays';
   workShifts.hidden=view!=='workshifts';
   deadlines.hidden=view!=='deadlines';
+  if(cycle)cycle.hidden=view!=='cycle';
   if(view==='workshifts')renderWorkShiftWorkspace();
   if(view==='deadlines')renderDeadlinesWorkspace();
   window.scrollTo({top:0,behavior:'smooth'});
@@ -1643,7 +1645,7 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
  document.querySelectorAll('[data-genia-section]').forEach(button=>{
   button.addEventListener('click',()=>{
    const section=button.getAttribute('data-genia-section');
-   show(section==='home'?'home':section==='calendar'?'calendar':section==='workshifts'?'workshifts':section==='deadlines'?'deadlines':'birthdays');
+   show(section==='home'?'home':section==='calendar'?'calendar':section==='workshifts'?'workshifts':section==='deadlines'?'deadlines':section==='cycle'?'cycle':'birthdays');
    if(typeof closeDrawer==='function')closeDrawer();
   });
  });
@@ -1703,7 +1705,7 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
  const allowedKeys=()=>{
   const suffix=accountId();
   return ['genia_calendars','genia_events','genia_calendar_notification_settings','genia_ai_voice_enabled',
-   birthdayStorageKey(),'genia_ai_chat_'+suffix,'genia_ai_conversations_'+suffix,'genia_ai_active_'+suffix];
+   birthdayStorageKey(),'genia_cycle_records_'+suffix,'genia_ai_chat_'+suffix,'genia_ai_conversations_'+suffix,'genia_ai_active_'+suffix];
  };
  if(exportButton)exportButton.addEventListener('click',()=>{
   try{
