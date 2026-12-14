@@ -2,7 +2,7 @@ name: Build and publish Genia Android
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, genia-calendar-ai-cleanup]
     paths:
       - 'android-widget/**'
       - '.github/workflows/build-genia-widget.yml'
@@ -75,7 +75,7 @@ jobs:
           path: genia-calendar-android.apk
           if-no-files-found: error
       - name: Publish APK download
-        if: env.GENIA_SIGNING_MODE == 'release'
+        if: github.ref == 'refs/heads/main' && env.GENIA_SIGNING_MODE == 'release'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: genia-android-latest
