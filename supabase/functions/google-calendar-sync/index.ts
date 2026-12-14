@@ -283,7 +283,8 @@ Deno.serve(async (req: Request) => {
       const converted = googleToLocal(ge);
       const sig = eventSignature({ calendar_id: importCalendarId, title: ge.summary || "(Senza titolo)", description: ge.description || null, location: ge.location || null, starts_at: converted.starts_at, ends_at: converted.ends_at, all_day: converted.all_day });
       let local = link?.event_id ? localById.get(link.event_id) : null;
-      local = canonicalBySignature.get(sig) || local;
+      // Se un collegamento esiste, il suo evento locale ha precedenza sul solo confronto per firma.
+      local = local || canonicalBySignature.get(sig) || null;
       if (!local) {
         const candidates = orphanCandidates.get(sig);
         if (candidates?.length) local = candidates.shift();
@@ -292,26 +293,30 @@ Deno.serve(async (req: Request) => {
       const googleOffsets = googleReminderOffsets(ge, defaultGoogleReminders);
       const localUpdatedAt = local?.updated_at ? new Date(local.updated_at).getTime() : 0;
       const lastLinkedSync = link?.last_synced_at ? new Date(link.last_synced_at).getTime() : 0;
-      const localReminderIsNewer = !!local && local.sync_origin === "local" && localUpdatedAt > lastLinkedSync + 1000;
-      const reminderOffsets: number[] = localReminderIsNewer && Array.isArray(local?.reminder_offsets)
+      const googleUpdatedAt = ge.updated ? new Date(ge.updated).getTime() : 0;
+      // Conflitto risolto con "ultima modifica vince": una modifica Genia non ancora
+      // sincronizzata non deve essere sovrascritta dalla vecchia copia Google.
+      const localDataIsNewer = !!local && (
+        (!!link && localUpdatedAt > Math.max(lastLinkedSync, googleUpdatedAt) + 1000) ||
+        (!link && local.sync_origin === "local")
+      );
+      const reminderOffsets: number[] = localDataIsNewer && Array.isArray(local?.reminder_offsets)
         ? (local.reminder_offsets as number[])
         : googleOffsets;
-      if (localReminderIsNewer && JSON.stringify([...reminderOffsets].sort((a: number,b: number)=>a-b)) !== JSON.stringify([...googleOffsets].sort((a: number,b: number)=>a-b))) {
-        forceUploadIds.add(localId);
-      }
+      if (localDataIsNewer) forceUploadIds.add(localId);
       const row = {
         id: localId,
         calendar_id: local?.calendar_id || importCalendarId,
         created_by: local?.created_by || user.id,
-        title: ge.summary || "(Senza titolo)",
-        description: ge.description || null,
-        location: ge.location || null,
-        starts_at: converted.starts_at,
-        ends_at: converted.ends_at,
-        all_day: converted.all_day,
-        timezone: "Europe/Rome",
+        title: localDataIsNewer ? local.title : (ge.summary || "(Senza titolo)"),
+        description: localDataIsNewer ? local.description : (ge.description || null),
+        location: localDataIsNewer ? local.location : (ge.location || null),
+        starts_at: localDataIsNewer ? local.starts_at : converted.starts_at,
+        ends_at: localDataIsNewer ? local.ends_at : converted.ends_at,
+        all_day: localDataIsNewer ? !!local.all_day : converted.all_day,
+        timezone: localDataIsNewer ? (local.timezone || "Europe/Rome") : "Europe/Rome",
         reminder_offsets: reminderOffsets,
-        sync_origin: local?.sync_origin || "google",
+        sync_origin: local?.sync_origin || (localDataIsNewer ? "local" : "google"),
       };
       eventUpserts.set(localId, row);
       if (local) updatedFromGoogle++; else imported++;
