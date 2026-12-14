@@ -653,12 +653,12 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
 </section>
 </main>
 <footer>GENIA CALENDAR AI · Il tuo calendario personale</footer>
-<script src="./app.js?v=9"></script>
-<script src="./menstrual-cycle.js?v=1"></script>
+<script src="./app.js?v=10"></script>
+<script src="./menstrual-cycle.js?v=2"></script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=7", { updateViaCache: "none" }).catch(error => {
+    navigator.serviceWorker.register("./sw.js?v=8", { updateViaCache: "none" }).catch(error => {
       console.warn("Genia: registrazione notifiche non riuscita", error);
     });
   });
