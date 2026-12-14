@@ -252,12 +252,12 @@ async function syncLocalToCloud(eventIds=null){
   // Anche gli invii mirati leggono tutti gli eventi cloud: se l'ID locale
   // non è ancora collegato (o è andato perso), il confronto per impronta
   // recupera l'evento esistente invece di inserirne una seconda copia.
-  const cloudRows=await fetchAllCloudEvents('id,calendar_id,title,starts_at,ends_at,reminder_offsets');
+  const cloudRows=await fetchAllCloudEvents('id,calendar_id,title,starts_at,ends_at,reminder_offsets,description,all_day');
   const remoteById=new Map((cloudRows||[]).map(x=>[x.id,x]));
-  const fingerprint=(calendarId,title,start,end)=>[calendarId,title||'',start||'',end||''].join('|');
+  const fingerprint=(calendarId,title,start,end,description,allDay)=>JSON.stringify([calendarId,title||'',start||'',end||'',description||'',!!allDay]);
   const remoteByFingerprint=new Map();
   for(const x of (cloudRows||[])){
-   const key=fingerprint(x.calendar_id,x.title,x.starts_at,x.ends_at);
+   const key=fingerprint(x.calendar_id,x.title,x.starts_at,x.ends_at,x.description,x.all_day);
    if(!remoteByFingerprint.has(key))remoteByFingerprint.set(key,x);
   }
   const eventsToSync=targeted?events.filter(e=>targetIds.has(String(e.id))):events;
@@ -278,7 +278,7 @@ async function syncLocalToCloud(eventIds=null){
    let existing=e.cloudId?remoteById.get(e.cloudId):null;
    if(e.cloudId&&!existing)e.cloudId=null;
    if(!e.cloudId){
-    existing=remoteByFingerprint.get(fingerprint(c.cloudId,e.title,start,end));
+    existing=remoteByFingerprint.get(fingerprint(c.cloudId,e.title,start,end,e.notes,e.allDay));
     if(existing)e.cloudId=existing.id;
    }
    const oldReminderSignature=existing?JSON.stringify([existing.starts_at,existing.reminder_offsets||[]]):'';
@@ -306,7 +306,7 @@ async function syncLocalToCloud(eventIds=null){
     }
    }
    remoteById.set(result.data.id,result.data);
-   remoteByFingerprint.set(fingerprint(c.cloudId,e.title,start,end),result.data);
+   remoteByFingerprint.set(fingerprint(c.cloudId,e.title,start,end,e.notes,e.allDay),result.data);
    // Salva subito il collegamento cloud: se la fase promemoria fallisce, il retry aggiorna
    // lo stesso impegno invece di crearne un duplicato.
    localStorage.setItem('genia_events',JSON.stringify(events));
