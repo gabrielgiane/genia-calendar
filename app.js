@@ -650,13 +650,42 @@ function renderDailyLoad(){
  const overText=score>100?`<div style="margin-top:10px;padding:10px;border-radius:10px;background:#542b38;color:#ffdce2"><strong>Attenzione: stai intaccando il sonno.</strong><br>Gli impegni superano le 16 ore di veglia di ${Math.floor(sleepUsed/60)} ore e ${sleepUsed%60} minuti. Ti resterebbero circa ${Math.floor(sleepLeft/60)} ore di sonno sulle 8 previste. Valuta di ridurre o spostare qualche impegno.</div>`:'';
  $('dailyLoadContent').innerHTML=list.length?`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><strong style="font-size:23px">${score}%</strong><div style="font-weight:700;color:${color}">${level}</div></div><div style="text-align:right"><strong>${(total/60).toLocaleString('it-IT',{maximumFractionDigits:1})} ore</strong><div class="muted">${list.length} impegni · ${total} minuti</div></div></div><div style="position:relative;height:10px;background:#263650;border-radius:99px;overflow:hidden;margin:12px 0"><div style="height:100%;width:${width}%;background:${color};border-radius:99px"></div><div title="Soglia delle 16 ore" style="position:absolute;left:50%;top:-2px;height:14px;border-left:2px dashed #fff;opacity:.9"></div></div><div class="muted" style="display:flex;justify-content:space-between"><span>0 ore</span><span>16 ore · soglia</span><span>32 ore</span></div><div class="muted">Scala di riferimento: 16 ore di veglia (le 8 ore di sonno sono escluse). Tempo libero stimato: ${Math.floor(remainingFree/60)} ore e ${remainingFree%60} minuti.${overlap?'<br><strong style="color:#ed9b52">Attenzione: ci sono possibili sovrapposizioni.</strong>':''}</div>${overText}`:'<div class="empty">Nessun impegno: carico leggero (0%). Hai 16 ore di veglia disponibili e 8 ore di sonno previste.</div>';
 }
+async function deleteCalendarEvent(eventId){
+ const removed=events.find(e=>String(e.id)===String(eventId));
+ if(!removed||!confirm('Eliminare questo appuntamento?'))return;
+ let linkedIds=[];
+ if(currentUser&&removed.cloudId){
+  const {data:links,error:linksError}=await supabaseClient.from('google_calendar_event_links')
+   .select('id').eq('user_id',currentUser.id).eq('event_id',removed.cloudId);
+  if(linksError){alert('Non riesco a verificare il collegamento Google: '+linksError.message);return;}
+  linkedIds=(links||[]).map(x=>x.id).filter(Boolean);
+  if(linkedIds.length){
+   const {error}=await supabaseClient.from('google_calendar_event_links')
+    .update({event_id:null,sync_state:'pending_delete',updated_at:new Date().toISOString()})
+    .eq('user_id',currentUser.id).in('id',linkedIds);
+   if(error){alert('Non è stato possibile preparare la rimozione da Google: '+error.message);return;}
+  }
+  const {error}=await supabaseClient.from('events').delete().eq('id',removed.cloudId);
+  if(error){
+   if(linkedIds.length)await supabaseClient.from('google_calendar_event_links')
+    .update({event_id:removed.cloudId,sync_state:'synced'}).eq('user_id',currentUser.id).in('id',linkedIds);
+   alert('Non è stato possibile eliminare l’impegno dal cloud: '+error.message);return;
+  }
+  const {error:reminderError}=await supabaseClient.from('reminders').delete()
+   .eq('event_id',removed.cloudId).eq('user_id',currentUser.id);
+  if(reminderError)console.warn('Genia: promemoria residuo dopo eliminazione',reminderError);
+ }
+ events=events.filter(e=>String(e.id)!==String(eventId));
+ save([]);render();
+ if(currentUser)syncGoogleCalendar(false);
+}
 function renderEventList(){
  const d=new Date(selected+'T12:00:00');$('selectedTitle').textContent='Impegni · '+d.toLocaleDateString('it-IT',{day:'numeric',month:'long'});
  const list=events.filter(e=>e.date===selected&&visible.has(e.calendarId)).concat(holidaysForView().filter(e=>e.date===selected&&visible.has('holidays'))).concat(birthdaysForView().filter(e=>e.date===selected&&visible.has('birthdays'))).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
  $('eventList').innerHTML=list.length?list.map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return e.isHoliday?'<div class="eventrow"><div><b>Festività · '+esc(e.title)+'</b><span class="muted">Festività nazionale italiana · Tutto il giorno</span></div></div>':e.isBirthday?`<div class="eventrow"><div><b>🎂 ${esc(e.title)}</b><span class="muted">Compleanno · ${e.age} anni · ${esc(e.birthDateLabel)}</span>${e.whatsappUrl?`<a class="birthday-whatsapp" href="${e.whatsappUrl}" target="_blank" rel="noopener">Apri WhatsApp con gli auguri</a>`:''}</div><button type="button" class="ghost" data-birthday-edit="${esc(e.id.slice(9))}" title="Modifica compleanno" aria-label="Modifica compleanno">✎</button><button type="button" class="ghost" data-birthday-delete="${esc(e.id.slice(9))}" title="Elimina compleanno" aria-label="Elimina compleanno">×</button></div>`:`<div class="eventrow"><div><b>${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</b><span class="muted">${eventDuration(e)} min · ${esc(c?.name||'')} ${eventVisibleNotes(e)?'· '+esc(eventVisibleNotes(e)):''}</span></div><button class="ghost" data-edit="${e.id}" title="Modifica">✎</button><button class="ghost" data-delete="${e.id}" title="Elimina">✕</button></div>`}).join(''):'<div class="empty">Nessun impegno per questo giorno.</div>';
  renderDailyLoad();
  document.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>editEvent(b.dataset.edit)));
- document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(confirm('Eliminare questo appuntamento?')){const removed=events.find(e=>e.id===b.dataset.delete);if(currentUser&&removed?.cloudId){const {error}=await supabaseClient.from('events').delete().eq('id',removed.cloudId);if(error){alert('Non è stato possibile eliminare l’impegno dal cloud: '+error.message);return;}}events=events.filter(e=>e.id!==b.dataset.delete);save([]);render()}}));
+ document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',()=>deleteCalendarEvent(b.dataset.delete)));
 }
 function birthdayStorageKey(){return currentUser?'genia_birthdays_'+currentUser.id:'genia_birthdays'}
 function birthdaysForView(){
