@@ -653,7 +653,12 @@ async function loadCloudBirthdays(){
  try{
   const {data,error}=await supabaseClient.from('birthdays').select('*').eq('user_id',currentUser.id).order('birth_date');
   if(error)throw error;
-  birthdays=(data||[]).map(b=>({...b,cloudId:b.id}));
+  const remote=(data||[]).map(b=>({...b,cloudId:b.id}));
+  // Non sovrascrivere compleanni locali non ancora presenti nel cloud.
+  // Protegge i dati salvati sul dispositivo durante accessi offline o sincronizzazioni incomplete.
+  const remoteIds=new Set(remote.map(b=>String(b.id)));
+  const localOnly=(Array.isArray(birthdays)?birthdays:[]).filter(b=>!remoteIds.has(String(b.cloudId||b.id)));
+  birthdays=[...remote,...localOnly];
   localStorage.setItem(birthdayStorageKey(),JSON.stringify(birthdays));
   syncNativeReminders();
   render();
