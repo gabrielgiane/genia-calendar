@@ -1557,6 +1557,7 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
  const calendar=document.getElementById('calendarWorkspace');
  const birthdays=document.getElementById('birthdaysWorkspace');
  const workShifts=document.getElementById('workShiftsWorkspace');
+ const deadlines=document.getElementById('deadlinesWorkspace');
  const birthdayTools=document.querySelector('.birthday-tools');
  const birthdayHost=document.getElementById('birthdayWorkspaceContent');
  if(birthdayTools&&birthdayHost)birthdayHost.appendChild(birthdayTools);
@@ -1565,20 +1566,63 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
   calendar.hidden=view!=='calendar';
   birthdays.hidden=view!=='birthdays';
   workShifts.hidden=view!=='workshifts';
+  deadlines.hidden=view!=='deadlines';
   if(view==='workshifts')renderWorkShiftWorkspace();
+  if(view==='deadlines')renderDeadlinesWorkspace();
   window.scrollTo({top:0,behavior:'smooth'});
  }
  document.querySelectorAll('[data-genia-section]').forEach(button=>{
   button.addEventListener('click',()=>{
    const section=button.getAttribute('data-genia-section');
-   show(section==='home'?'home':section==='calendar'?'calendar':section==='workshifts'?'workshifts':'birthdays');
+   show(section==='home'?'home':section==='calendar'?'calendar':section==='workshifts'?'workshifts':section==='deadlines'?'deadlines':'birthdays');
    if(typeof closeDrawer==='function')closeDrawer();
   });
  });
  document.getElementById('backHomeCalendar')?.addEventListener('click',()=>show('home'));
  document.getElementById('backHomeBirthdays')?.addEventListener('click',()=>show('home'));
  document.getElementById('backHomeWorkShifts')?.addEventListener('click',()=>show('home'));
-})();
+ document.getElementById('backHomeDeadlines')?.addEventListener('click',()=>show('home'));
+ function renderDeadlinesWorkspace(){
+  const host=document.getElementById('deadlineList');
+  if(!host)return;
+  const marker='[GENIA_SCADENZA]';
+  const rows=events.filter(e=>String(e.notes||'').includes(marker)).sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'').localeCompare(b.time||''));
+  if(!rows.length){host.className='empty';host.textContent='Nessuna scadenza inserita.';return;}
+  host.className='';
+  host.innerHTML=rows.map(e=>{
+   const note=String(e.notes||'').split(marker).slice(1).join(marker).replace(/^\s*\n?/,'');
+   const date=new Date(e.date+'T12:00:00').toLocaleDateString('it-IT',{day:'2-digit',month:'long',year:'numeric'});
+   const overdue=e.date<iso(new Date());
+   return '<div class="birthday-row"><div><strong>'+esc(e.title)+'</strong><small>'+esc(date)+(overdue?' · Scaduta':' · Da fare')+'</small>'+(note?'<small>'+esc(note)+'</small>':'')+'</div><div class="birthday-actions"><button type="button" class="secondary" data-open-deadline="'+esc(e.date)+'">Apri</button></div></div>';
+  }).join('');
+ }
+ document.getElementById('deadlineForm')?.addEventListener('submit',e=>{
+  e.preventDefault();
+  const title=document.getElementById('deadlineTitle').value.trim();
+  const date=document.getElementById('deadlineDate').value;
+  const offset=Number(document.getElementById('deadlineReminder').value);
+  const notes=document.getElementById('deadlineNotes').value.trim();
+  const status=document.getElementById('deadlineStatus');
+  if(!title||!date||!Number.isInteger(offset)||offset<0){if(status)status.textContent='Controlla titolo, data e promemoria.';return;}
+  const id=(crypto.randomUUID&&crypto.randomUUID())||String(Date.now());
+  const calendarId=calendars.some(c=>c.id==='personal')?'personal':calendars.find(c=>!isProtectedCalendar(c))?.id||calendars[0]?.id;
+  const item={id,cloudId:null,title,date,time:'',durationMinutes:1440,allDay:true,endDate:null,calendarId,notes:'[GENIA_SCADENZA]'+(notes?'\n'+notes:''),reminderOffsets:[offset]};
+  events.push(item);
+  save([id]);
+  e.target.reset();
+  document.getElementById('deadlineReminder').value='30';
+  renderDeadlinesWorkspace();
+  if(status)status.textContent='Scadenza salvata nel calendario Genia'+(currentUser?' e inviata alla sincronizzazione Google.':'. Accedi a Genia per sincronizzarla tra dispositivi.');
+ });
+ document.getElementById('deadlineList')?.addEventListener('click',e=>{
+  const button=e.target.closest('[data-open-deadline]');
+  if(!button)return;
+  selected=button.getAttribute('data-open-deadline');
+  view=new Date(selected+'T12:00:00');view.setDate(1);
+  render();
+  show('calendar');
+ });
+ })();
 
 (function(){
  const status=document.getElementById('geniaBackupStatus');
