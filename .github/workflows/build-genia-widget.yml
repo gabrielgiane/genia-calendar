@@ -6,6 +6,7 @@ on:
     paths:
       - 'android-widget/**'
       - 'app.js'
+      - 'menstrual-cycle.js'
       - 'index.html'
       - 'manifest.webmanifest'
       - 'sw.js'
