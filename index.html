@@ -445,6 +445,7 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
     <button class="secondary addcal" type="button" data-genia-section="calendar">▦ Calendario</button>
     <button class="secondary addcal" type="button" data-genia-section="workshifts">◷ Turni di lavoro</button>
     <button class="secondary addcal" type="button" data-genia-section="birthdays">🎂 Compleanni</button>
+    <button class="secondary addcal" type="button" data-genia-section="deadlines">◷ Scadenze</button>
   </section>
   <div class="drawer-divider"></div>
   <h2>I tuoi calendari</h2>
@@ -565,7 +566,22 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
       <button class="home-tile" type="button" data-genia-section="calendar"><span class="tile-icon">▦</span><strong>Calendario</strong><small>Appuntamenti e impegni</small><span class="tile-arrow">Apri →</span></button>
       <button class="home-tile" type="button" data-genia-section="birthdays"><span class="tile-icon">🎂</span><strong>Compleanni</strong><small>Rubrica e promemoria</small><span class="tile-arrow">Apri →</span></button>
       <button class="home-tile" type="button" data-genia-section="workshifts"><span class="tile-icon">◷</span><strong>Turni di lavoro</strong><small>Settimana, archivio e ore lavorate</small><span class="tile-arrow">Apri →</span></button>
+      <button class="home-tile" type="button" data-genia-section="deadlines"><span class="tile-icon">⏳</span><strong>Scadenze</strong><small>Pagamenti, rinnovi e promemoria</small><span class="tile-arrow">Apri →</span></button>
                 </div>
+  </section>
+  <section id="deadlinesWorkspace" class="feature-workspace" hidden>
+    <div class="workspace-head"><button class="secondary" type="button" id="backHomeDeadlines">← Home</button><div><h2>Scadenze</h2><p>Pagamenti, rinnovi, documenti e altre date da non dimenticare.</p></div></div>
+    <div class="subpanel">
+      <h3>＋ Aggiungi una scadenza</h3>
+      <form id="deadlineForm">
+        <label for="deadlineTitle">Che cosa scade?</label><input id="deadlineTitle" maxlength="160" required placeholder="Es. Assicurazione auto, bolletta, rinnovo documento">
+        <div class="formgrid"><div><label for="deadlineDate">Data di scadenza</label><input id="deadlineDate" type="date" required></div><div><label for="deadlineReminder">Avvisami prima</label><select id="deadlineReminder"><option value="1440">1 giorno prima</option><option value="60">1 ora prima</option><option value="30" selected>30 minuti prima</option><option value="0">Alla scadenza</option></select></div></div>
+        <label for="deadlineNotes">Note (facoltative)</label><textarea id="deadlineNotes" rows="2" maxlength="1000" placeholder="Importo, riferimento o altre informazioni"></textarea>
+        <div class="form-actions"><button type="submit">Salva scadenza</button></div>
+        <p class="notice" id="deadlineStatus" role="status">La scadenza verrà aggiunta al calendario e sincronizzata con Google quando il collegamento è attivo.</p>
+      </form>
+    </div>
+    <div class="subpanel" style="margin-top:14px"><h3>Le tue scadenze</h3><div id="deadlineList" class="empty">Nessuna scadenza inserita.</div></div>
   </section>
   <section id="birthdaysWorkspace" class="feature-workspace" hidden>
     <div class="workspace-head"><button class="secondary" type="button" id="backHomeBirthdays">← Home</button><div><h2>Compleanni</h2><p>Gestisci le persone e i relativi promemoria.</p></div></div>
