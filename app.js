@@ -43,6 +43,8 @@ if(window.__geniaPendingAuthCode){
  window.geniaHandleNativeAuthCallback(code).catch(err=>{console.error('Genia accesso Google:',err);authMessage('Accesso Google non completato: '+(err.message||'errore di sessione'));});
 }
 let currentUser=null;
+// Espone al modulo ciclo un accessor sicuro: currentUser è una variabile lessicale, non window.currentUser.
+window.geniaCurrentUserId=()=>currentUser?.id||'offline';
 let notificationPreferences={event_notifications_enabled:true,birthday_notifications_enabled:true,daily_summary_enabled:false,daily_summary_time:"08:00:00",daily_summary_days:[1,2,3,4,5,6,7]};
 function authMessage(message){$('authError').textContent=message||''}
 let cloudSyncBusy=false, cloudSyncPending=false, cloudSyncPendingEventIds=new Set(), cloudUserId=null;
@@ -1653,6 +1655,7 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
  document.getElementById('backHomeBirthdays')?.addEventListener('click',()=>show('home'));
  document.getElementById('backHomeWorkShifts')?.addEventListener('click',()=>show('home'));
  document.getElementById('backHomeDeadlines')?.addEventListener('click',()=>show('home'));
+ document.getElementById('backHomeCycle')?.addEventListener('click',()=>show('home'));
  function renderDeadlinesWorkspace(){
   const host=document.getElementById('deadlineList');
   if(!host)return;
@@ -1717,7 +1720,7 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
    const url=URL.createObjectURL(blob),link=document.createElement('a');
    link.href=url;link.download='genia-backup-'+new Date().toISOString().slice(0,10)+'.json';
    document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
-   setStatus('Copia di sicurezza creata: include calendari, appuntamenti, compleanni, preferenze e conversazioni Genia presenti su questo dispositivo.');
+   setStatus('Copia di sicurezza creata: include calendari, appuntamenti, compleanni, ciclo mestruale, preferenze e conversazioni Genia presenti su questo dispositivo.');
   }catch(error){console.error('Genia backup export:',error);setStatus(error.message||'Non è stato possibile creare il backup.')}
  });
  if(importInput)importInput.addEventListener('change',async()=>{
