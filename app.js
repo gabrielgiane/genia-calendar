@@ -829,6 +829,13 @@ async function sendGeniaTestNotification(){
  }catch(err){alert(err.message||'Invio della notifica di prova non riuscito.');}
  finally{await refreshPushStatus();btn.disabled=false;btn.textContent='Invia notifica di prova';}
 }
+const exactAlarmButton=$('requestExactAlarms');
+if(exactAlarmButton){
+ exactAlarmButton.hidden=!window.GeniaNative;
+ exactAlarmButton.addEventListener('click',()=>{
+  if(window.GeniaNative&&typeof window.GeniaNative.requestExactAlarmPermission==='function')window.GeniaNative.requestExactAlarmPermission();
+ });
+}
 $('enableNotifications').addEventListener('click',enablePushNotifications);
 $('testNotificationButton').addEventListener('click',sendGeniaTestNotification);
 ['eventNotificationsEnabled','birthdayNotificationsEnabled','dailySummaryEnabled','dailySummaryTime'].forEach(id=>$(id).addEventListener('change',saveNotificationPreferences));
