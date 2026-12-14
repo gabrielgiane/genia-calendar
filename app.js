@@ -557,7 +557,7 @@ function save(eventIds=null){
 }
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function showEventSavedToast(ev,isEdit=false){const old=document.getElementById('eventSavedToast');if(old)old.remove();const cal=calendars.find(c=>c.id===ev.calendarId);const date=new Date(ev.date+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});const time=ev.allDay?'Tutto il giorno':(ev.time+' – '+eventEndTime(ev));const reminders=(ev.reminderOffsets||[]).map(n=>n===1440?'1 giorno prima':n===60?'1 ora prima':n+' minuti prima').join(', ')||'Nessun promemoria';const backdrop=document.createElement('div');backdrop.className='event-summary-backdrop';backdrop.id='eventSavedToast';backdrop.innerHTML='<section class="event-summary-card" role="dialog" aria-modal="true" aria-labelledby="eventSummaryHeading"><div class="event-summary-head"><h3 id="eventSummaryHeading">✓ '+(isEdit==='reminder'?'Promemoria appuntamento':isEdit?'Appuntamento aggiornato':'Appuntamento aggiunto')+'</h3><button type="button" class="event-summary-close" aria-label="Chiudi">×</button></div><div class="event-summary-title">'+esc(ev.title)+'</div><div class="event-summary-line">📅 '+esc(date)+'</div><div class="event-summary-line">🕒 '+esc(time)+'</div><div class="event-summary-line">🗓️ '+esc(cal?.name||'Calendario')+'</div><div class="event-summary-line">🔔 Promemoria: '+esc(reminders)+'</div>'+(eventVisibleNotes(ev)?'<div class="event-summary-notes">'+esc(eventVisibleNotes(ev))+'</div>':'')+'<div class="form-actions"><button type="button" class="secondary" data-summary-close>Va bene</button></div></section>';document.body.appendChild(backdrop);const close=()=>backdrop.remove();backdrop.querySelector('.event-summary-close').addEventListener('click',close);backdrop.querySelector('[data-summary-close]').addEventListener('click',close);backdrop.addEventListener('click',e=>{if(e.target===backdrop)close()});const onKey=e=>{if(e.key==='Escape'){close();document.removeEventListener('keydown',onKey)}};document.addEventListener('keydown',onKey);backdrop.querySelector('[data-summary-close]').focus();}
-function isProtectedCalendar(c){return !!c&&(c.id==='holidays'||c.id==='birthdays'||['google calendar','festività','compleanni'].includes(String(c.name||'').trim().toLocaleLowerCase('it-IT')))}
+function isProtectedCalendar(c){return !!c&&(c.id==='personal'||c.id==='holidays'||c.id==='birthdays'||['google calendar','festività','compleanni'].includes(String(c.name||'').trim().toLocaleLowerCase('it-IT')))}
 function renderCalendars(){
  $('calendarList').innerHTML=calendars.map((c,i)=>`<div class="cal calendar-item"><label class="cal-main"><input type="checkbox" data-cal="${c.id}" ${visible.has(c.id)?'checked':''}><span class="dot" style="background:${c.color}"></span><span>${esc(c.name)}</span></label><div class="cal-actions"><button type="button" class="ghost" data-cal-notify="${c.id}" title="${calendarNotificationSettings[c.cloudId||c.id]===false?'Attiva':'Disattiva'} notifiche">${calendarNotificationSettings[c.cloudId||c.id]===false?'🔕':'🔔'}</button><button type="button" class="ghost" data-cal-up="${c.id}" title="Sposta in alto" ${i===0?'disabled':''}>↑</button><button type="button" class="ghost" data-cal-down="${c.id}" title="Sposta in basso" ${i===calendars.length-1?'disabled':''}>↓</button><button type="button" class="ghost" data-cal-edit="${c.id}" title="Modifica nome e colore" ${isProtectedCalendar(c)?'disabled':''}>✎</button><button type="button" class="ghost" data-cal-delete="${c.id}" title="Elimina calendario ${esc(c.name)}" aria-label="Elimina calendario ${esc(c.name)}" ${isProtectedCalendar(c)?'disabled':''}>×</button></div></div>`).join('');
  $('eventCalendar').innerHTML=calendars.filter(c=>!['holidays','birthdays'].includes(c.id)).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
@@ -960,16 +960,49 @@ async function editCalendar(id){
  c.name=name.trim();c.color=color.trim();save();render();
 }
 async function deleteCalendar(id){
- const c=calendars.find(x=>x.id===id);if(!c||isProtectedCalendar(c))return;
- const count=events.filter(e=>e.calendarId===id).length;
- if(!confirm('ATTENZIONE\n\nVuoi eliminare il calendario “'+c.name+'”?'+(count?'\nVerranno eliminati anche '+count+' impegni presenti in questo calendario.':'')+'\n\nQuesta operazione non si può annullare.'))return;
- if(currentUser&&c.cloudId){
-  const {error}=await supabaseClient.from('events').delete().eq('calendar_id',c.cloudId);
-  if(error){alert('Non è stato possibile eliminare gli impegni dal cloud: '+error.message);return;}
-  const {error:calError}=await supabaseClient.from('calendars').delete().eq('id',c.cloudId);
-  if(calError){alert('Non è stato possibile eliminare il calendario dal cloud: '+calError.message);return;}
+ const calendar=calendars.find(x=>x.id===id);
+ if(!calendar||isProtectedCalendar(calendar))return;
+ const localCount=events.filter(e=>e.calendarId===id).length;
+ if(!confirm('ATTENZIONE\n\nVuoi eliminare il calendario “'+calendar.name+'”?'+(localCount?'\nVerranno eliminati anche '+localCount+' impegni presenti in questo calendario.':'')+'\n\nGli eventuali appuntamenti collegati verranno rimossi anche da Google Calendar.'))return;
+ if(currentUser&&calendar.cloudId){
+  const fallback=calendars.find(x=>x.id!==id&&!['holidays','birthdays'].includes(x.id)&&x.cloudId);
+  if(!fallback){alert('Per proteggere la sincronizzazione, crea prima un altro calendario collegato.');return;}
+  const {data:cloudRows,error:rowsError}=await supabaseClient.from('events').select('id').eq('calendar_id',calendar.cloudId);
+  if(rowsError){alert('Non riesco a verificare gli impegni del calendario: '+rowsError.message);return;}
+  const cloudIds=(cloudRows||[]).map(x=>x.id).filter(Boolean);
+  const {data:links,error:linksError}=await supabaseClient.from('google_calendar_event_links')
+   .select('id,event_id,calendar_id').eq('user_id',currentUser.id).eq('calendar_id',calendar.cloudId);
+  if(linksError){alert('Non riesco a verificare i collegamenti Google: '+linksError.message);return;}
+  const linkRows=links||[];
+  if(linkRows.length){
+   const {error}=await supabaseClient.from('google_calendar_event_links')
+    .update({event_id:null,calendar_id:fallback.cloudId,sync_state:'pending_delete',updated_at:new Date().toISOString()})
+    .eq('user_id',currentUser.id).in('id',linkRows.map(x=>x.id));
+   if(error){alert('Non è stato possibile preparare la rimozione da Google: '+error.message);return;}
+  }
+  const {error:eventDeleteError}=await supabaseClient.from('events').delete().eq('calendar_id',calendar.cloudId);
+  if(eventDeleteError){
+   for(const link of linkRows)await supabaseClient.from('google_calendar_event_links')
+    .update({event_id:link.event_id,calendar_id:link.calendar_id,sync_state:'synced'}).eq('id',link.id).eq('user_id',currentUser.id);
+   alert('Non è stato possibile eliminare gli impegni dal cloud: '+eventDeleteError.message);return;
+  }
+  if(cloudIds.length){
+   const {error:reminderError}=await supabaseClient.from('reminders').delete().eq('user_id',currentUser.id).in('event_id',cloudIds);
+   if(reminderError)console.warn('Genia: promemoria residui dopo eliminazione calendario',reminderError);
+  }
+  const {error:calendarDeleteError}=await supabaseClient.from('calendars').delete().eq('id',calendar.cloudId);
+  if(calendarDeleteError){
+   events=events.filter(e=>e.calendarId!==id);save([]);render();
+   syncGoogleCalendar(false);
+   alert('Gli appuntamenti sono stati rimossi, ma non è stato possibile eliminare il calendario: '+calendarDeleteError.message);
+   return;
+  }
  }
- events=events.filter(e=>e.calendarId!==id);calendars=calendars.filter(x=>x.id!==id);visible.delete(id);save();render();
+ events=events.filter(e=>e.calendarId!==id);
+ calendars=calendars.filter(x=>x.id!==id);
+ visible.delete(id);
+ save();render();
+ if(currentUser)syncGoogleCalendar(false);
 }
 $('addCalendar').onclick=async()=>{const values=await geniaDialog({title:'Nuovo calendario',fields:[{label:'Nome del calendario',value:''}],confirmText:'Crea'});if(!values||!values[0].trim())return;let id='cal-'+Date.now();calendars.push({id,name:values[0].trim(),color:colors[calendars.length%colors.length]});visible.add(id);save();render()};
 
