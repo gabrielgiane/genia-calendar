@@ -1009,7 +1009,6 @@ async function deleteCalendar(id){
  calendars=calendars.filter(x=>x.id!==id);
  visible.delete(id);
  save();render();
- if(currentUser)syncGoogleCalendar(false);
 }
 $('addCalendar').onclick=async()=>{const values=await geniaDialog({title:'Nuovo calendario',fields:[{label:'Nome del calendario',value:''}],confirmText:'Crea'});if(!values||!values[0].trim())return;let id='cal-'+Date.now();calendars.push({id,name:values[0].trim(),color:colors[calendars.length%colors.length]});visible.add(id);save();render()};
 
