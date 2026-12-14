@@ -2,7 +2,7 @@
 (function(){
  'use strict';
  const $=id=>document.getElementById(id);
- const accountSuffix=()=>window.currentUser?.id||'offline';
+ const accountSuffix=()=>typeof window.geniaCurrentUserId==='function'?window.geniaCurrentUserId():'offline';
  const storageKey=()=> 'genia_cycle_records_'+accountSuffix();
  const read=()=>{try{const v=JSON.parse(localStorage.getItem(storageKey())||'[]');return Array.isArray(v)?v:[]}catch(_){return []}};
  const write=rows=>localStorage.setItem(storageKey(),JSON.stringify(rows));
