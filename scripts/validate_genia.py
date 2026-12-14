@@ -99,6 +99,8 @@ android_manifest = (ROOT / "android-widget/app/src/main/AndroidManifest.xml").re
 main_activity = (ROOT / "android-widget/app/src/main/java/it/genia/widget/MainActivity.java").read_text(encoding="utf-8")
 android_gradle = (ROOT / "android-widget/app/build.gradle").read_text(encoding="utf-8")
 workflow = (ROOT / ".github/workflows/build-genia-widget.yml").read_text(encoding="utf-8")
+google_sync = (ROOT / "supabase/functions/google-calendar-sync/index.ts").read_text(encoding="utf-8")
+genia_ai = (ROOT / "supabase/functions/genia-ai/index.ts").read_text(encoding="utf-8")
 if "WakeWordService" in android_manifest or "WakeWordService" in main_activity or "startWakeWord" in application:
     raise SystemExit("Il servizio di attivazione continua «Ciao Genia» deve essere assente.")
 if "startSpeechInput" not in main_activity or "startSpeechInput" not in application:
@@ -112,5 +114,15 @@ for section in ("calendarWorkspace", "birthdaysWorkspace", "workShiftsWorkspace"
         raise SystemExit(f"Sezione Genia mancante: {section}")
 if any(marker in html.lower() for marker in ("gestione finanze", "carta fedeltà", "economia personale")):
     raise SystemExit("Le sezioni Finanze e Carte fedeltà devono restare separate/rimosse.")
+if "pendingSync=true" not in application or "pending_delete" not in application:
+    raise SystemExit("Le modifiche offline e le eliminazioni Google devono essere protette.")
+if "cleanupGoogleDuplicatesAutomatically" in application:
+    raise SystemExit("La sincronizzazione ordinaria non deve cancellare automaticamente eventi Google.")
+if "localDataIsNewer" not in google_sync or "Completa prima le eliminazioni richieste" not in google_sync:
+    raise SystemExit("La sincronizzazione Google deve rispettare le modifiche locali e le eliminazioni confermate.")
+if "proposedDescription" not in genia_ai or "[GENIA_SCADENZA]" not in genia_ai:
+    raise SystemExit("L'assistente AI deve preservare i metadati interni delle scadenze.")
+if "eventVisibleNotes" not in application or "renderDeadlinesWorkspace" not in application:
+    raise SystemExit("La sezione Scadenze deve restare integrata nel calendario.")
 
-print(f"OK: {len(parser.scripts)} script inline, service worker, manifest, sezioni e wake-word removal validati.")
+print(f"OK: {len(parser.scripts)} script inline, service worker, manifest, sezioni, sincronizzazione e wake-word removal validati.")
