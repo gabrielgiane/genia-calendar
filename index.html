@@ -457,6 +457,7 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
     <button class="secondary addcal" type="button" id="enableNotifications">Attiva notifiche su questo dispositivo</button>
     <button class="secondary addcal" type="button" id="testNotificationButton" style="margin-top:7px" disabled>Invia notifica di prova</button>
     <div class="notice" id="notificationStatus">Notifiche non ancora configurate su questo dispositivo.</div>
+    <button class="secondary addcal" type="button" id="requestExactAlarms" hidden style="margin-top:7px">Attiva promemoria puntuali Android</button>
     <label><input id="eventNotificationsEnabled" type="checkbox" checked> Promemoria degli appuntamenti</label>
     <label><input id="birthdayNotificationsEnabled" type="checkbox" checked> Avvisi compleanni alle 07:00</label>
     <label><input id="dailySummaryEnabled" type="checkbox"> Riepilogo mattutino</label>
@@ -638,11 +639,11 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
 </section>
 </main>
 <footer>GENIA CALENDAR AI · Il tuo calendario personale</footer>
-<script src="./app.js?v=7"></script>
+<script src="./app.js?v=8"></script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=5", { updateViaCache: "none" }).catch(error => {
+    navigator.serviceWorker.register("./sw.js?v=6", { updateViaCache: "none" }).catch(error => {
       console.warn("Genia: registrazione notifiche non riuscita", error);
     });
   });
