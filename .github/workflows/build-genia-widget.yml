@@ -5,6 +5,12 @@ on:
     branches: [main, genia-calendar-ai-cleanup]
     paths:
       - 'android-widget/**'
+      - 'app.js'
+      - 'index.html'
+      - 'manifest.webmanifest'
+      - 'sw.js'
+      - 'scripts/**'
+      - 'supabase/functions/**'
       - '.github/workflows/build-genia-widget.yml'
 permissions:
   contents: write
