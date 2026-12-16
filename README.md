@@ -1,2 +1,2 @@
-# genia-calendar
-Genia Calendar - Smart AI Calendar
+# Giemia Calendar
+Giemia Calendar - calendario personale con assistente AI
