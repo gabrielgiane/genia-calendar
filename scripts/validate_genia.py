@@ -91,7 +91,7 @@ json.loads(MANIFEST.read_text(encoding="utf-8"))
 html = INDEX.read_text(encoding="utf-8")
 application = (ROOT / "app.js").read_text(encoding="utf-8")
 combined = html + application
-for marker in ("<html lang=\"it\"", "Genia AI", "geniaHandleNativeAuthCallback"):
+for marker in ("<html lang=\"it\"", "Giemia AI", "geniaHandleNativeAuthCallback"):
     if marker not in combined:
         raise SystemExit(f"Controllo regressione fallito: marker mancante: {marker}")
 
