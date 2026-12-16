@@ -30,7 +30,7 @@ public class WakeWordService extends Service implements RecognitionListener {
     public static final String ACTION_STOP = "it.genia.widget.STOP_WAKE_WORD";
     private static final String CHANNEL_ID = "genia_wake_word";
     private static final int NOTIFICATION_ID = 4101;
-    private static final String TAG = "GiemiaWakeWord";
+    private static final String TAG = "GeniaWakeWord";
 
     private Model model;
     private SpeechService speechService;
@@ -47,7 +47,7 @@ public class WakeWordService extends Service implements RecognitionListener {
         LibVosk.setLogLevel(LogLevel.WARNINGS);
         PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
         if (power != null) {
-            cpuWakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GiemiaAI:WakeWord");
+            cpuWakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GeniaAI:WakeWord");
             cpuWakeLock.setReferenceCounted(false);
             cpuWakeLock.acquire();
         }
