@@ -120,7 +120,7 @@ public class MainActivity extends Activity {
         settings.setLoadsImagesAutomatically(true);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
-        webView.addJavascriptInterface(new GeniaBridge(), "GiemiaNative");
+        webView.addJavascriptInterface(new GeniaBridge(), "GeniaNative");
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleUrl(request.getUrl());
