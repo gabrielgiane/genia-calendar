@@ -17,7 +17,7 @@
 
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./genia-logo.jpg" type="image/svg+xml">
-<title>Genia AI</title>
+<title>Giemia Calendar</title>
 <style>
 :root{--navy:#17243b;--blue:#5276c7;--pale:#edf2fb;--ink:#20283a;--muted:#748096;--line:#e7ebf2;--bg:#f6f8fc;--white:#fff;--green:#2f8b68}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
@@ -327,12 +327,12 @@ main#appMain{min-width:0}
 .cal-actions button:disabled{opacity:.25;cursor:not-allowed}
 .cal-actions button:focus-visible{outline:3px solid #7898e8;outline-offset:2px}
 
-/* Finestre Genia compatibili con Android: non usare prompt/confirm nativi */
+/* Finestre Giemia compatibili con Android: non usare prompt/confirm nativi */
 .genia-dialog-backdrop{position:fixed;inset:0;z-index:3000;background:#050b16cc;display:flex;align-items:center;justify-content:center;padding:18px}
 .genia-dialog{width:min(440px,100%);background:#17243c;color:#f4f7fb;border:1px solid #425574;border-radius:18px;padding:20px;box-shadow:0 24px 70px #0009}
 .genia-dialog h3{margin:0 0 8px;font-size:19px}.genia-dialog p{margin:0 0 12px;color:#c5d1e6;white-space:pre-line}.genia-dialog label{display:block;margin:10px 0 5px;color:#dce8ff}.genia-dialog input{width:100%;min-height:46px}.genia-dialog-actions{display:flex;gap:9px;margin-top:17px}.genia-dialog-actions button{flex:1;min-height:46px}.genia-dialog .danger{background:#a8323c}
 \n.logo{display:block;object-fit:cover;padding:0;background:transparent;box-shadow:none}\n.genia-save-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:5000;width:min(420px,calc(100% - 28px));background:#173b32;color:#f2fff8;border:1px solid #3d8a70;border-radius:15px;padding:14px 16px;box-shadow:0 12px 35px #0007;animation:geniaToastIn .2s ease-out}.genia-save-toast strong{display:block;font-size:15px;margin-bottom:5px}.genia-save-toast span{display:block;font-size:13px;line-height:1.45;color:#d4eee3}.genia-save-toast .toast-close{position:absolute;right:9px;top:7px;background:transparent;color:inherit;border:0;padding:4px 8px;min-height:0}@keyframes geniaToastIn{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
-/* Dashboard principale Genia AI */
+/* Dashboard principale Giemia AI */
 .home-dashboard{padding:4px 2px 8px}
 .home-welcome{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 2px 16px}
 .home-welcome h2{font-size:20px;margin:0 0 3px;color:#1d2b45}
@@ -354,7 +354,7 @@ main#appMain{min-width:0}
 .workspace-head button{flex:none}
 @media(max-width:760px){.home-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.home-tile{min-height:138px;padding:13px}.home-welcome{align-items:flex-start;flex-direction:column;gap:8px}}
 @media(max-width:390px){.home-tiles{gap:8px}.home-tile{padding:11px;min-height:132px}.home-tile strong{font-size:14px}.home-tile small{font-size:11px}}
-/* Genia AI chat */
+/* Giemia AI chat */
 .genia-ai{margin:0 0 16px;padding:14px;border:1px solid #36527b;border-radius:16px;background:linear-gradient(145deg,#172b4b,#111c30)}
 .genia-ai-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .genia-ai-head .spark{flex:none}
@@ -379,7 +379,7 @@ main#appMain{min-width:0}
 @keyframes geniaPulse{to{filter:brightness(1.35)}}
 @media(max-width:760px){.genia-ai{padding:11px}.genia-ai-log{height:210px}.genia-ai-compose{gap:6px}.genia-ai-compose button{flex-basis:42px;min-width:42px}}
 
-/* Archivio conversazioni Genia AI */
+/* Archivio conversazioni Giemia AI */
 .genia-ai-head{position:relative}
 .genia-ai-conversations{position:relative;margin:0 0 10px;padding:12px;border:1px solid #405779;border-radius:12px;background:#0c1628;max-height:300px;overflow:auto}
 .genia-ai-conversations[hidden]{display:none!important}
@@ -408,11 +408,11 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-<header><button id="menuBtn" class="menu-button" type="button" aria-label="Apri menu" aria-expanded="false">☰</button><div class="brand"><img class="logo" src="./genia-logo.jpg" alt="Genia AI"><div><strong>genia</strong><small>AI</small></div></div><div class="authbar"><a class="secondary" href="https://github.com/gabrielgiane/genia-calendar/releases/download/genia-android-latest/genia-calendar-android.apk" style="display:inline-block;text-decoration:none;padding:9px 12px;border-radius:10px;font-size:12px;font-weight:650">Scarica Genia AI</a><span id="accountStatus">Accesso non effettuato</span><button class="secondary" id="logoutBtn" hidden>Esci</button></div></header>
+<header><button id="menuBtn" class="menu-button" type="button" aria-label="Apri menu" aria-expanded="false">☰</button><div class="brand"><img class="logo" src="./genia-logo.jpg" alt="Giemia AI"><div><strong>giemia</strong><small>Calendar</small></div></div><div class="authbar"><a class="secondary" href="https://github.com/gabrielgiane/genia-calendar/releases/download/genia-android-latest/genia-calendar-android.apk" style="display:inline-block;text-decoration:none;padding:9px 12px;border-radius:10px;font-size:12px;font-weight:650">Scarica Genia AI</a><span id="accountStatus">Accesso non effettuato</span><button class="secondary" id="logoutBtn" hidden>Esci</button></div></header>
 
 <div class="auth-screen" id="authScreen">
   <div class="auth-card">
-    <div class="brand" style="margin-bottom:16px"><img class="logo" src="./genia-logo.jpg" alt="Genia AI"><div><strong>genia</strong><small>AI</small></div></div>
+    <div class="brand" style="margin-bottom:16px"><img class="logo" src="./genia-logo.jpg" alt="Giemia AI"><div><strong>giemia</strong><small>Calendar</small></div></div>
     <h2 id="authTitle">Accedi a Genia</h2>
     <p>Usa la stessa email e password su telefono e computer per ritrovare i tuoi calendari.</p>
     <label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="email" placeholder="nome@email.com">
@@ -522,14 +522,14 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
   </section>
   <div style="height:18px"></div>
 
-  <div class="notice">Genia Calendar · La tua agenda personale.</div>
+  <div class="notice">Giemia Calendar · La tua agenda personale.</div>
 </aside>
 <div class="drawer-backdrop" id="drawerBackdrop"></div>
 <section class="mainpanel">
   <section class="genia-ai" id="geniaAI">
     <div class="genia-ai-head">
       <div class="spark">✦</div>
-      <div style="flex:1;min-width:0"><div class="genia-ai-title">Genia AI</div><div class="genia-ai-sub">Assistente personale · chat e messaggi vocali</div></div>
+      <div style="flex:1;min-width:0"><div class="genia-ai-title">Giemia AI</div><div class="genia-ai-sub">Assistente personale · chat e messaggi vocali</div></div>
       <button id="geniaAIHistoryToggle" class="secondary" type="button" aria-label="Apri conversazioni" title="Conversazioni" style="padding:7px 10px;min-height:38px;white-space:nowrap">☰ Chat</button>
     </div>
     <div class="genia-ai-conversations" id="geniaAIConversations" hidden>
@@ -538,13 +538,13 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
       <button id="geniaAIHistoryClose" class="secondary genia-ai-history-close" type="button">Chiudi</button>
     </div>
     <div class="genia-ai-log" id="geniaAIChat" aria-live="polite">
-      <div class="genia-ai-msg model">Ciao! Sono Genia. Puoi scrivermi oppure premere il microfono per dettare un messaggio.</div>
+      <div class="genia-ai-msg model">Ciao! Sono Giemia. Puoi scrivermi oppure premere il microfono per dettare un messaggio.</div>
     </div>
     <div class="genia-ai-compose">
       <input id="geniaAIFile" type="file" accept=".jpg,.jpeg,.png,.pdf,.txt,.csv,.xlsx,.docx,image/jpeg,image/png,application/pdf,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
       <button id="geniaAIAttach" class="secondary" type="button" aria-label="Allega un file" title="Allega un file">📎</button>
       <input id="geniaAIInput" type="text" maxlength="4000" placeholder="Scrivi o detta un messaggio…" autocomplete="off">
-      <button id="geniaAIMic" class="secondary" type="button" aria-label="Avvia conversazione vocale con Genia" title="Avvia conversazione vocale">〰</button>
+      <button id="geniaAIMic" class="secondary" type="button" aria-label="Avvia conversazione vocale con Giemia" title="Avvia conversazione vocale">〰</button>
       <button id="geniaAISend" type="button" aria-label="Invia messaggio" title="Invia">➤</button>
     </div>
     <div id="geniaAIAttachmentInfo" class="genia-ai-status" hidden></div>
@@ -554,8 +554,8 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
       <button id="geniaAIVoiceStop" class="secondary" type="button">■ Ferma voce</button>
     </div>
   </section>
-  <section class="home-dashboard" id="homeDashboard" aria-label="Sezioni Genia AI">
-    <div class="home-welcome"><div><h2>Il tuo spazio personale</h2><p>Da qui puoi gestire tutto con Genia.</p></div><span class="home-live">● Il tuo spazio Genia</span></div>
+  <section class="home-dashboard" id="homeDashboard" aria-label="Sezioni Giemia AI">
+    <div class="home-welcome"><div><h2>Il tuo spazio personale</h2><p>Da qui puoi gestire tutto con Giemia.</p></div><span class="home-live">● Il tuo spazio Giemia</span></div>
     <div class="home-quick-actions" aria-label="Azioni rapide">
       <button type="button" class="home-quick-action" id="homeNewEvent"><span>＋</span><strong>Nuovo impegno</strong></button>
       <button type="button" class="home-quick-action" id="homeImportFile"><span>📎</span><strong>Importa turni o file</strong></button>
@@ -586,7 +586,7 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
       <div class="formgrid"><div><label for="workMonthSelect">Mese</label><input id="workMonthSelect" type="month"></div><div><label>Totale ore lavorate</label><div id="workMonthHours" class="work-hours-total">0 ore</div></div></div>
       <div id="workMonthList" class="empty">Nessun turno registrato nel mese selezionato.</div>
     </div>
-    <p class="notice">Il conteggio considera i turni con orario di entrata e uscita; i riposi non aggiungono ore. I dati provengono dagli eventi presenti in Genia.</p>
+    <p class="notice">Il conteggio considera i turni con orario di entrata e uscita; i riposi non aggiungono ore. I dati provengono dagli eventi presenti in Giemia.</p>
   </section>
   <section id="calendarWorkspace" class="feature-workspace" hidden>
     <div class="workspace-head"><button class="secondary" type="button" id="backHomeCalendar">← Home</button><div><h2>Calendario</h2><p>Appuntamenti, impegni e sincronizzazione.</p></div></div>
@@ -624,13 +624,13 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
   </section>
 </section>
 </main>
-<footer>GENIA AI · Il tuo assistente personale</footer>
+<footer>GIEMIA AI · Il tuo assistente personale</footer>
 <script src="./app.js"></script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js?v=4", { updateViaCache: "none" }).catch(error => {
-      console.warn("Genia: registrazione notifiche non riuscita", error);
+      console.warn("Giemia: registrazione notifiche non riuscita", error);
     });
   });
 }
