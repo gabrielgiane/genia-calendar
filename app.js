@@ -370,7 +370,7 @@ async function bootstrapCloud(user){
 }
 function showApp(user){
  currentUser=user||null;
- loadGiemiaAIHistory();
+ loadGeniaAIHistory();
  birthdays=readLocal(currentUser?'genia_birthdays_'+currentUser.id:'genia_birthdays',[]);
  if(!Array.isArray(birthdays))birthdays=[];
  if(currentUser)bootstrapCloud(currentUser);
@@ -417,7 +417,7 @@ $('googleLoginBtn').addEventListener('click',async()=>{
  const btn=$('googleLoginBtn');
  btn.disabled=true;btn.textContent='Apertura Google…';authMessage('');
  try{
-  const nativeApp=!!window.GiemiaNative;
+  const nativeApp=!!window.GeniaNative;
   const {data,error}=await supabaseClient.auth.signInWithOAuth({
    provider:'google',
    options:{
@@ -428,7 +428,7 @@ $('googleLoginBtn').addEventListener('click',async()=>{
   if(error)throw error;
   if(nativeApp){
    if(!data?.url)throw new Error('Non è stato possibile avviare l’accesso Google.');
-   window.GiemiaNative.openAuthUrl(data.url);
+   window.GeniaNative.openAuthUrl(data.url);
   }
  }catch(err){
   authMessage(err.message||'Accesso con Google non riuscito.');
@@ -451,7 +451,7 @@ $('googleConnectBtn').addEventListener('click',async()=>{
   });
   const result=await response.json();
   if(!response.ok||!result.url)throw new Error(result.error||'Non è stato possibile avviare il collegamento Google.');
-  if(window.GiemiaNative)window.GiemiaNative.openExternal(result.url);else window.location.href=result.url;
+  if(window.GeniaNative)window.GeniaNative.openExternal(result.url);else window.location.href=result.url;
  }catch(err){
   alert(err.message||'Errore durante il collegamento a Google Calendar.');
   btn.disabled=false;btn.textContent='Collega Google Calendar';
@@ -530,7 +530,7 @@ if(supabaseClient){
 
 function iso(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function syncNativeReminders(){
- if(!window.GiemiaNative||typeof window.GiemiaNative.syncLocalReminders!=='function')return;
+ if(!window.GeniaNative||typeof window.GeniaNative.syncLocalReminders!=='function')return;
  const eventAlertsEnabled=notificationPreferences.event_notifications_enabled!==false;
  const nativeEvents=events.map(e=>{
   const calendar=calendars.find(c=>c.id===e.calendarId);
@@ -546,7 +546,7 @@ function syncNativeReminders(){
   id:String(b.cloudId||b.id),name:[b.first_name,b.last_name].filter(Boolean).join(' '),birthDate:String(b.birth_date).slice(0,10)
  })): [];
  const summary={enabled:!!notificationPreferences.daily_summary_enabled,time:String(notificationPreferences.daily_summary_time||'08:00').slice(0,5),days:Array.isArray(notificationPreferences.daily_summary_days)?notificationPreferences.daily_summary_days.map(Number):[1,2,3,4,5,6,7]};
- try{window.GiemiaNative.syncLocalReminders(JSON.stringify({events:nativeEvents,birthdays:nativeBirthdays,summary}));}
+ try{window.GeniaNative.syncLocalReminders(JSON.stringify({events:nativeEvents,birthdays:nativeBirthdays,summary}));}
  catch(err){console.warn('Giemia: sincronizzazione promemoria Android',err);}
 }
 function save(eventIds=null){
@@ -885,8 +885,8 @@ window.geniaNativeBirthdayContact=function(name,phone){
  if(name||phone) $('birthdayLastName').focus();
 };
 $('pickBirthdayContact').addEventListener('click',async()=>{
- if(window.GiemiaNative && typeof window.GiemiaNative.pickBirthdayContact==='function'){
-  window.GiemiaNative.pickBirthdayContact();
+ if(window.GeniaNative && typeof window.GeniaNative.pickBirthdayContact==='function'){
+  window.GeniaNative.pickBirthdayContact();
   return;
  }
  if(!navigator.contacts?.select){alert('La selezione della rubrica non è disponibile in questo browser. Puoi inserire il numero manualmente.');return;}
@@ -959,22 +959,22 @@ function geniaAIConversationTitle(messages){
  const first=(messages||[]).find(x=>x.role==='user'&&x.text);
  return first?first.text.replace(/\\s+/g,' ').trim().slice(0,42)+(first.text.trim().length>42?'…':''):'Nuova conversazione';
 }
-function saveGiemiaAIPendingAction(token){
+function saveGeniaAIPendingAction(token){
  geniaAIPendingAction=token;
  try{localStorage.setItem(geniaAIPendingStorageKey(),JSON.stringify({token,expiresAt:Date.now()+5*60*1000}))}catch(err){console.warn('Giemia AI: conferma non salvata',err)}
 }
-function clearGiemiaAIPendingAction(){
+function clearGeniaAIPendingAction(){
  geniaAIPendingAction=null;
  try{localStorage.removeItem(geniaAIPendingStorageKey())}catch{}
 }
-function loadGiemiaAIPendingAction(){
+function loadGeniaAIPendingAction(){
  try{
   const saved=JSON.parse(localStorage.getItem(geniaAIPendingStorageKey())||'null');
   if(saved&&typeof saved.token==='string'&&Number(saved.expiresAt)>Date.now())geniaAIPendingAction=saved.token;
-  else clearGiemiaAIPendingAction();
- }catch{clearGiemiaAIPendingAction()}
+  else clearGeniaAIPendingAction();
+ }catch{clearGeniaAIPendingAction()}
 }
-function loadGiemiaAIHistory(){
+function loadGeniaAIHistory(){
  const owner=currentUser?.id||'offline';
  if(geniaAIHistoryOwner===owner)return;
  geniaAIHistoryOwner=owner;
@@ -991,16 +991,16 @@ function loadGiemiaAIHistory(){
   geniaAICurrentConversationId=geniaAIConversations.some(x=>x.id===active)?active:geniaAIConversations.slice().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))[0].id;
   const current=geniaAIConversations.find(x=>x.id===geniaAICurrentConversationId);
   geniaAIHistory=current?current.messages.slice():[];
-  saveGiemiaAIHistory();
+  saveGeniaAIHistory();
  }catch(err){
   console.warn('Giemia AI: archivio conversazioni non leggibile',err);
   geniaAIConversations=[];geniaAIHistory=[];geniaAICurrentConversationId=geniaAINewConversationId();
-  saveGiemiaAIHistory();
+  saveGeniaAIHistory();
  }
- loadGiemiaAIPendingAction();
- renderGiemiaAIChat();
+ loadGeniaAIPendingAction();
+ renderGeniaAIChat();
 }
-function saveGiemiaAIHistory(){
+function saveGeniaAIHistory(){
  try{
   let current=geniaAIConversations.find(x=>x.id===geniaAICurrentConversationId);
   if(!current){current={id:geniaAICurrentConversationId||geniaAINewConversationId(),title:'Nuova conversazione',messages:[],updatedAt:Date.now()};geniaAICurrentConversationId=current.id;geniaAIConversations.unshift(current)}
@@ -1011,10 +1011,10 @@ function saveGiemiaAIHistory(){
   localStorage.setItem(geniaAIConversationsKey(),JSON.stringify(geniaAIConversations.slice(0,100)));
   localStorage.setItem(geniaAIActiveConversationKey(),geniaAICurrentConversationId);
   localStorage.setItem(geniaAIStorageKey(),JSON.stringify(geniaAIHistory.slice(-24)));
-  renderGiemiaAIConversationList();
+  renderGeniaAIConversationList();
  }catch(err){console.warn('Giemia AI: cronologia non salvata',err)}
 }
-function renderGiemiaAIConversationList(){
+function renderGeniaAIConversationList(){
  const list=$('geniaAIConversationList');if(!list)return;
  list.replaceChildren();
  if(!geniaAIConversations.length){const empty=document.createElement('div');empty.className='genia-ai-conversations-empty';empty.textContent='Non ci sono ancora conversazioni salvate.';list.append(empty);return}
@@ -1022,32 +1022,32 @@ function renderGiemiaAIConversationList(){
   const button=document.createElement('button');button.type='button';button.className='genia-ai-conversation-item'+(item.id===geniaAICurrentConversationId?' active':'');
   const title=document.createElement('span');title.textContent=item.title||'Nuova conversazione';
   const date=document.createElement('small');date.textContent=item.updatedAt?new Date(item.updatedAt).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'}):'';
-  button.append(title,date);button.addEventListener('click',()=>openGiemiaAIConversation(item.id));list.append(button);
+  button.append(title,date);button.addEventListener('click',()=>openGeniaAIConversation(item.id));list.append(button);
  });
 }
-function openGiemiaAIConversations(){const panel=$('geniaAIConversations');if(panel)panel.hidden=false;renderGiemiaAIConversationList()}
-function closeGiemiaAIConversations(){const panel=$('geniaAIConversations');if(panel)panel.hidden=true}
-function stopGiemiaAIForConversationSwitch(){
- geniaAIVoiceConversation=false;geniaAIVoiceSessionHasExchange=false;stopGiemiaAIListening();stopGiemiaAIVoice();releaseGiemiaAIWakeLock();clearGiemiaAIPendingAction();
+function openGeniaAIConversations(){const panel=$('geniaAIConversations');if(panel)panel.hidden=false;renderGeniaAIConversationList()}
+function closeGeniaAIConversations(){const panel=$('geniaAIConversations');if(panel)panel.hidden=true}
+function stopGeniaAIForConversationSwitch(){
+ geniaAIVoiceConversation=false;geniaAIVoiceSessionHasExchange=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();clearGeniaAIPendingAction();
 }
-function openGiemiaAIConversation(id){
+function openGeniaAIConversation(id){
  const selected=geniaAIConversations.find(x=>x.id===id);if(!selected)return;
- stopGiemiaAIForConversationSwitch();geniaAICurrentConversationId=id;geniaAIHistory=selected.messages.slice();
+ stopGeniaAIForConversationSwitch();geniaAICurrentConversationId=id;geniaAIHistory=selected.messages.slice();
  try{localStorage.setItem(geniaAIActiveConversationKey(),id)}catch{}
- renderGiemiaAIChat();renderGiemiaAIConversationList();closeGiemiaAIConversations();
+ renderGeniaAIChat();renderGeniaAIConversationList();closeGeniaAIConversations();
  $('geniaAIStatus').textContent='Conversazione riaperta. Puoi continuare da dove eri rimasto.';
 }
-function startNewGiemiaAIConversation(){
- stopGiemiaAIForConversationSwitch();geniaAICurrentConversationId=geniaAINewConversationId();geniaAIHistory=[];
+function startNewGeniaAIConversation(){
+ stopGeniaAIForConversationSwitch();geniaAICurrentConversationId=geniaAINewConversationId();geniaAIHistory=[];
  geniaAIConversations.unshift({id:geniaAICurrentConversationId,title:'Nuova conversazione',messages:[],updatedAt:Date.now()});
- saveGiemiaAIHistory();renderGiemiaAIChat();closeGiemiaAIConversations();
+ saveGeniaAIHistory();renderGeniaAIChat();closeGeniaAIConversations();
  $('geniaAIInput').value='';$('geniaAIStatus').textContent='Nuova conversazione pronta. Di cosa vuoi parlare?';
 }
 
 /* Sintesi vocale gratuita tramite le voci già presenti nel browser/telefono */
 let geniaAIVoiceWakeLock=null;
 let geniaAIWakeLockRequest=null;
-async function acquireGiemiaAIWakeLock(){
+async function acquireGeniaAIWakeLock(){
  if(!('wakeLock' in navigator)||!geniaAIVoiceConversation||document.visibilityState!=='visible')return;
  if(geniaAIVoiceWakeLock&&!geniaAIVoiceWakeLock.released)return;
  if(geniaAIWakeLockRequest)return geniaAIWakeLockRequest;
@@ -1057,23 +1057,23 @@ async function acquireGiemiaAIWakeLock(){
    geniaAIVoiceWakeLock=lock;
    lock.addEventListener('release',()=>{
     if(geniaAIVoiceWakeLock===lock)geniaAIVoiceWakeLock=null;
-    if(geniaAIVoiceConversation&&document.visibilityState==='visible')setTimeout(()=>acquireGiemiaAIWakeLock(),250);
+    if(geniaAIVoiceConversation&&document.visibilityState==='visible')setTimeout(()=>acquireGeniaAIWakeLock(),250);
    },{once:true});
   }catch(err){console.warn('Giemia: impossibile mantenere acceso lo schermo',err)}
   finally{geniaAIWakeLockRequest=null}
  })();
  return geniaAIWakeLockRequest;
 }
-async function releaseGiemiaAIWakeLock(){
+async function releaseGeniaAIWakeLock(){
  const lock=geniaAIVoiceWakeLock;geniaAIVoiceWakeLock=null;
  if(!lock)return;
  try{await lock.release()}catch(err){console.warn('Giemia: rilascio wake lock non riuscito',err)}
 }
 document.addEventListener('visibilitychange',()=>{
- if(document.visibilityState==='visible'&&geniaAIVoiceConversation)acquireGiemiaAIWakeLock();
+ if(document.visibilityState==='visible'&&geniaAIVoiceConversation)acquireGeniaAIWakeLock();
 });
 let geniaAIVoiceEnabled=localStorage.getItem('genia_ai_voice_enabled')==='true';
-function updateGiemiaAIVoiceButton(){
+function updateGeniaAIVoiceButton(){
  const button=$('geniaAIVoiceToggle');if(!button)return;
  button.textContent=geniaAIVoiceEnabled?'🔊 Voce attivata':'🔇 Voce disattivata';
  button.classList.toggle('active',geniaAIVoiceEnabled);
@@ -1082,41 +1082,41 @@ function updateGiemiaAIVoiceButton(){
 let geniaAIVoiceConversation=false;
 let geniaAIVoiceSessionHasExchange=false;
 let geniaAIRecognitionError='';
-function stopGiemiaAIListening(){
- if(window.GiemiaNative){try{window.GiemiaNative.stopSpeechInput()}catch{}}
+function stopGeniaAIListening(){
+ if(window.GeniaNative){try{window.GeniaNative.stopSpeechInput()}catch{}}
  if(geniaAIRecognition){const active=geniaAIRecognition;geniaAIRecognition=null;try{active.onend=null;active.stop()}catch{}}
  const button=$('geniaAIMic');if(button){button.classList.remove('recording');button.textContent='〰'}
 }
-function stopGiemiaAIVoice(){
- if(window.GiemiaNative){try{window.GiemiaNative.stopSpeechOutput()}catch{}}
+function stopGeniaAIVoice(){
+ if(window.GeniaNative){try{window.GeniaNative.stopSpeechOutput()}catch{}}
  if('speechSynthesis' in window)window.speechSynthesis.cancel();
 }
-function normalizeGiemiaVoiceText(text){
+function normalizeGeniaVoiceText(text){
  return String(text||'')
   .replace(/\beugenia\b/gi,'Giemia')
   .replace(/\b(genio|genìo)\b/gi,'Giemia');
 }
-function startGiemiaAIListening(){
- if(window.GiemiaNative){
+function startGeniaAIListening(){
+ if(window.GeniaNative){
   if(!geniaAIVoiceConversation||!geniaAIVoiceEnabled)return;
-  acquireGiemiaAIWakeLock();
+  acquireGeniaAIWakeLock();
   const button=$('geniaAIMic');if(button){button.classList.add('recording');button.textContent='■'}
   $('geniaAIStatus').textContent='Giemia ti ascolta. Parla quando vuoi.';
-  window.GiemiaNative.startSpeechInput();
+  window.GeniaNative.startSpeechInput();
   return;
  }
  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
  const status=$('geniaAIStatus'),button=$('geniaAIMic'),input=$('geniaAIInput');
  if(!geniaAIVoiceConversation||!geniaAIVoiceEnabled||geniaAIRecognition)return;
- if(!SpeechRecognition){status.textContent='Il riconoscimento vocale non è disponibile in questo browser. Usa Chrome.';geniaAIVoiceConversation=false;releaseGiemiaAIWakeLock();return}
- acquireGiemiaAIWakeLock();
+ if(!SpeechRecognition){status.textContent='Il riconoscimento vocale non è disponibile in questo browser. Usa Chrome.';geniaAIVoiceConversation=false;releaseGeniaAIWakeLock();return}
+ acquireGeniaAIWakeLock();
  geniaAIRecognitionError='';
  const recognition=new SpeechRecognition();geniaAIRecognition=recognition;
  recognition.lang='it-IT';recognition.interimResults=true;recognition.continuous=true;recognition.maxAlternatives=1;
  let finalText='',hadSpeech=false,silenceTimer=null,sent=false;
  const sendRecognizedText=()=>{
   if(sent)return;
-  const recognizedText=normalizeGiemiaVoiceText(finalText||input.value||'').trim();
+  const recognizedText=normalizeGeniaVoiceText(finalText||input.value||'').trim();
   if(!hadSpeech||!recognizedText){
    if(hadSpeech){silenceTimer=setTimeout(sendRecognizedText,500);return;}
    return;
@@ -1128,7 +1128,7 @@ function startGiemiaAIListening(){
   button.classList.remove('recording');button.textContent='〰';
   status.textContent='Invio del messaggio…';
   try{recognition.stop()}catch{}
-  sendGiemiaAIMessage();
+  sendGeniaAIMessage();
  };
  const finishAfterSilence=()=>{
   if(silenceTimer)clearTimeout(silenceTimer);
@@ -1143,8 +1143,8 @@ function startGiemiaAIListening(){
    if(transcript&&transcript.trim())hadSpeech=true;
    if(event.results[i].isFinal)finalText+=transcript+' ';else interim+=transcript;
   }
-  input.value=normalizeGiemiaVoiceText(finalText+interim).trim();
-  finalText=normalizeGiemiaVoiceText(finalText);
+  input.value=normalizeGeniaVoiceText(finalText+interim).trim();
+  finalText=normalizeGeniaVoiceText(finalText);
   if(hadSpeech)finishAfterSilence();
  };
  recognition.onerror=event=>{
@@ -1167,7 +1167,7 @@ function startGiemiaAIListening(){
    if(geniaAIVoiceConversation&&geniaAIVoiceEnabled){
     if(geniaAIRecognitionError==='not-allowed'||geniaAIRecognitionError==='service-not-allowed')return;
     status.textContent='Giemia ti ascolta…';
-    setTimeout(()=>startGiemiaAIListening(),geniaAIRecognitionError==='no-speech'?900:500);
+    setTimeout(()=>startGeniaAIListening(),geniaAIRecognitionError==='no-speech'?900:500);
    }else if(!hadSpeech&&status.textContent.indexOf('Riprovo')<0){
     status.textContent='Non ho riconosciuto parole. Premi il microfono e riprova.';
    }
@@ -1178,7 +1178,7 @@ function startGiemiaAIListening(){
   status.textContent='Non riesco ad avviare il microfono. Premi di nuovo il microfono.';
  }
 }
-function removeGiemiaSpeechEmoji(text){
+function removeGeniaSpeechEmoji(text){
  return String(text||'')
   .replace(/https?:\/\/\S+/gi,' ')
   .replace(/!\[[^\]]*\]\([^)]*\)/g,' ')
@@ -1191,8 +1191,8 @@ function removeGiemiaSpeechEmoji(text){
   .replace(/\s{2,}/g,' ')
   .trim();
 }
-function isGiemiaConversationFarewell(text){
- const value=normalizeGiemiaVoiceText(String(text||''))
+function isGeniaConversationFarewell(text){
+ const value=normalizeGeniaVoiceText(String(text||''))
   .toLocaleLowerCase('it-IT')
   .replace(/[’']/g,"'")
   .replace(/[.,!?…;:]+/g,' ')
@@ -1255,7 +1255,7 @@ function speakGeniaAIReply(text){
   return;
  }
  stopGeniaAIListening();stopGeniaAIVoice();
- const spoken=removeGeniaSpeechEmoji(String(text||'').replace(/Giemia/gi,'Genìa'));
+ const spoken=removeGeniaSpeechEmoji(String(text||'').replace(/Giemia/gi,'Giè-mia'));
  if(!spoken){if(geniaAIVoiceConversation)startGeniaAIListening();return}
  if(window.GeniaNative){
   acquireGeniaAIWakeLock();
