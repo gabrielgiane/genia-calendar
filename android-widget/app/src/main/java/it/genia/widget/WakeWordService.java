@@ -30,7 +30,7 @@ public class WakeWordService extends Service implements RecognitionListener {
     public static final String ACTION_STOP = "it.genia.widget.STOP_WAKE_WORD";
     private static final String CHANNEL_ID = "genia_wake_word";
     private static final int NOTIFICATION_ID = 4101;
-    private static final String TAG = "GeniaWakeWord";
+    private static final String TAG = "GiemiaWakeWord";
 
     private Model model;
     private SpeechService speechService;
@@ -47,7 +47,7 @@ public class WakeWordService extends Service implements RecognitionListener {
         LibVosk.setLogLevel(LogLevel.WARNINGS);
         PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
         if (power != null) {
-            cpuWakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GeniaAI:WakeWord");
+            cpuWakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GiemiaAI:WakeWord");
             cpuWakeLock.setReferenceCounted(false);
             cpuWakeLock.acquire();
         }
@@ -74,13 +74,13 @@ public class WakeWordService extends Service implements RecognitionListener {
                             Log.e(TAG, "Impossibile preparare il modello italiano", error);
                             loading = false;
                             releaseCpuWakeLock();
-                            updateNotification("Errore nel modello vocale. Apri Genia e riprova.");
+                            updateNotification("Errore nel modello vocale. Apri Giemia e riprova.");
                         });
             } catch (RuntimeException error) {
                 Log.e(TAG, "Avvio caricamento modello non riuscito", error);
                 loading = false;
                 releaseCpuWakeLock();
-                updateNotification("Caricamento modello non riuscito. Apri Genia e riprova.");
+                updateNotification("Caricamento modello non riuscito. Apri Giemia e riprova.");
             }
         }
         return START_STICKY;
@@ -89,15 +89,15 @@ public class WakeWordService extends Service implements RecognitionListener {
     private void startRecognition() {
         if (detected || speechService != null || model == null) return;
         try {
-            Recognizer recognizer = new Recognizer(model, 16000.0f, "[\"ciao genia\"]");
+            Recognizer recognizer = new Recognizer(model, 16000.0f, "[\"ciao giemia\"]");
             speechService = new SpeechService(recognizer, 16000.0f);
             speechService.startListening(this);
             retryCount = 0;
-            updateNotification("In ascolto di «Ciao Genia»");
+            updateNotification("In ascolto di «Ciao Giemia»");
         } catch (Exception error) {
             Log.e(TAG, "Avvio riconoscimento non riuscito", error);
             releaseCpuWakeLock();
-            updateNotification("Non riesco ad avviare il microfono. Apri Genia e riprova.");
+            updateNotification("Non riesco ad avviare il microfono. Apri Giemia e riprova.");
         }
     }
 
@@ -106,7 +106,7 @@ public class WakeWordService extends Service implements RecognitionListener {
         String normalized = hypothesis.toLowerCase(Locale.ROOT)
                 .replaceAll("[^\\p{L}\\p{N} ]", " ")
                 .replaceAll("\\s+", " ").trim();
-        return normalized.contains("ciao genia");
+        return normalized.contains("ciao giemia");
     }
 
     private void onPossibleWake(String hypothesis) {
@@ -124,7 +124,7 @@ public class WakeWordService extends Service implements RecognitionListener {
         } catch (Exception error) {
             Log.w(TAG, "Beep non riprodotto", error);
         }
-        updateNotification("«Ciao Genia» riconosciuto. Tocca qui per aprire Genia.");
+        updateNotification("«Ciao Giemia» riconosciuto. Tocca qui per aprire Giemia.");
     }
 
     @Override public void onPartialResult(String hypothesis) { onPossibleWake(hypothesis); }
@@ -138,7 +138,7 @@ public class WakeWordService extends Service implements RecognitionListener {
             if (retryCount++ < 5) handler.postDelayed(this::startRecognition, 1800);
             else {
                 releaseCpuWakeLock();
-                updateNotification("Ascolto interrotto per un errore. Apri Genia e riattivalo.");
+                updateNotification("Ascolto interrotto per un errore. Apri Giemia e riattivalo.");
             }
         }
     }
@@ -164,8 +164,8 @@ public class WakeWordService extends Service implements RecognitionListener {
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID, "Ascolto vocale Genia", NotificationManager.IMPORTANCE_LOW);
-            channel.setDescription("Notifica persistente quando Genia ascolta la parola di attivazione.");
+                    CHANNEL_ID, "Ascolto vocale Giemia", NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription("Notifica persistente quando Giemia ascolta la parola di attivazione.");
             getSystemService(NotificationManager.class).createNotificationChannel(channel);
         }
     }
@@ -179,7 +179,7 @@ public class WakeWordService extends Service implements RecognitionListener {
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);
         return builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentTitle("Genia")
+                .setContentTitle("Giemia")
                 .setContentText(message)
                 .setContentIntent(pending)
                 .setOngoing(true)
