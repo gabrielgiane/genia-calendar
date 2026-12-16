@@ -1,4 +1,4 @@
-# Contribuire a Genia
+# Contribuire a Giemia
 
 - Non aggiungere nuove funzionalità direttamente su `main`.
 - Usare un branch e una pull request per ogni modifica.
