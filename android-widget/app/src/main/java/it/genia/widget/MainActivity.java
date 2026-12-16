@@ -120,7 +120,7 @@ public class MainActivity extends Activity {
         settings.setLoadsImagesAutomatically(true);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
-        webView.addJavascriptInterface(new GeniaBridge(), "GeniaNative");
+        webView.addJavascriptInterface(new GeniaBridge(), "GiemiaNative");
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleUrl(request.getUrl());
@@ -190,7 +190,7 @@ public class MainActivity extends Activity {
         mark.setGravity(Gravity.CENTER);
         loading.addView(mark, new LinearLayout.LayoutParams(-1, -2));
         TextView title = new TextView(this);
-        title.setText("GENIA AI");
+        title.setText("GIEMIA AI");
         title.setTextColor(Color.WHITE);
         title.setTextSize(20);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -255,13 +255,13 @@ public class MainActivity extends Activity {
         logoParams.gravity = Gravity.CENTER_HORIZONTAL;
         logoParams.bottomMargin = dp(8);
         setupPanel.addView(logo, logoParams);
-        TextView eyebrow = setupText("GENIA AI  •  ASSISTENTE PERSONALE", 11, Color.rgb(104,205,235), true);
+        TextView eyebrow = setupText("GIEMIA AI  •  ASSISTENTE PERSONALE", 11, Color.rgb(104,205,235), true);
         setupPanel.addView(eyebrow, new LinearLayout.LayoutParams(-1, dp(30)));
         TextView heading = setupText("La tua voce.\nIl tuo assistente.", 29, Color.WHITE, true);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
         hp.setMargins(0, dp(4), 0, dp(10));
         setupPanel.addView(heading, hp);
-        TextView intro = setupText("Configura l’attivazione vocale e poi entra in Genia. Installerai e userai una sola applicazione.", 15, Color.rgb(180,198,222), false);
+        TextView intro = setupText("Configura l’attivazione vocale e poi entra in Giemia. Installerai e userai una sola applicazione.", 15, Color.rgb(180,198,222), false);
         intro.setPadding(dp(4), 0, dp(4), dp(22));
         setupPanel.addView(intro, new LinearLayout.LayoutParams(-1, -2));
 
@@ -272,7 +272,7 @@ public class MainActivity extends Activity {
         TextView cardTitle = setupText("ATTIVAZIONE VOCALE", 12, Color.rgb(95,210,245), true);
         cardTitle.setGravity(Gravity.START);
         card.addView(cardTitle);
-        TextView phrase = setupText("«Ciao Genia»", 25, Color.WHITE, true);
+        TextView phrase = setupText("«Ciao Giemia»", 25, Color.WHITE, true);
         phrase.setGravity(Gravity.START);
         LinearLayout.LayoutParams phraseP = new LinearLayout.LayoutParams(-1, -2);
         phraseP.setMargins(0, dp(8), 0, dp(4));
@@ -285,7 +285,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
         sp.setMargins(0, dp(18), 0, dp(8));
         card.addView(wakeStatus, sp);
-        Button activate = setupButton("Attiva ascolto «Ciao Genia»");
+        Button activate = setupButton("Attiva ascolto «Ciao Giemia»");
         card.addView(activate, new LinearLayout.LayoutParams(-1, dp(54)));
         activate.setOnClickListener(v -> {
             wakeStatus.setText("Richiesta di attivazione in corso…");
@@ -302,14 +302,14 @@ public class MainActivity extends Activity {
         setupPanel.addView(exactAlarms, alarmParams);
         exactAlarms.setOnClickListener(v -> requestExactAlarmPermission());
 
-        Button enter = setupButton("Entra in Genia AI");
+        Button enter = setupButton("Entra in Giemia AI");
         enter.setBackground(rounded(Color.rgb(29,171,139), 0));
         setupPanel.addView(enter, new LinearLayout.LayoutParams(-1, dp(56)));
         enter.setOnClickListener(v -> {
             getSharedPreferences("genia_native", MODE_PRIVATE).edit().putBoolean("voice_setup_seen", true).apply();
             showSetupPanel(false);
         });
-        TextView foot = setupText("Genia usa Internet per chat, calendario e sincronizzazione. L’ascolto della frase di attivazione avviene sul telefono quando il servizio è attivo.", 12, Color.rgb(135,157,187), false);
+        TextView foot = setupText("Giemia usa Internet per chat, calendario e sincronizzazione. L’ascolto della frase di attivazione avviene sul telefono quando il servizio è attivo.", 12, Color.rgb(135,157,187), false);
         foot.setPadding(dp(8), dp(18), dp(8), 0);
         setupPanel.addView(foot, new LinearLayout.LayoutParams(-1, -2));
 
@@ -348,7 +348,7 @@ public class MainActivity extends Activity {
 
     private void exchangeNativeAuthCode(String code) {
         String safe = org.json.JSONObject.quote(code);
-        webView.evaluateJavascript("(async()=>{try{if(window.geniaHandleNativeAuthCallback){await window.geniaHandleNativeAuthCallback(" + safe + ");}else{window.__geniaPendingAuthCode=" + safe + ";}}catch(e){console.error('Genia OAuth callback',e);}})();", null);
+        webView.evaluateJavascript("(async()=>{try{if(window.geniaHandleNativeAuthCallback){await window.geniaHandleNativeAuthCallback(" + safe + ");}else{window.__geniaPendingAuthCode=" + safe + ";}}catch(e){console.error('Giemia OAuth callback',e);}})();", null);
     }
 
     private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
@@ -368,7 +368,7 @@ public class MainActivity extends Activity {
                     Uri.parse("package:" + getPackageName()));
             startActivity(settings);
         } catch (Exception error) {
-            if (wakeStatus != null) wakeStatus.setText("Apri Impostazioni Android → Accesso speciale → Sveglie e promemoria → Genia.");
+            if (wakeStatus != null) wakeStatus.setText("Apri Impostazioni Android → Accesso speciale → Sveglie e promemoria → Giemia.");
         }
     }
 
@@ -382,7 +382,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (!areGeniaNotificationsEnabled()) {
-            if (wakeStatus != null) wakeStatus.setText("Le notifiche di Genia sono disattivate. Attivale nelle impostazioni e poi ripremi il pulsante.");
+            if (wakeStatus != null) wakeStatus.setText("Le notifiche di Giemia sono disattivate. Attivale nelle impostazioni e poi ripremi il pulsante.");
             openGeniaNotificationSettings();
             return;
         }
@@ -439,8 +439,8 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i); else startService(i);
             wakeEnabled = true;
             if (wakeButton != null) wakeButton.setText("🎙 Impostazioni voce");
-            if (wakeStatus != null) wakeStatus.setText("Avvio del servizio richiesto. Attendi il caricamento del modello vocale e verifica la notifica di Genia.");
-            Toast.makeText(this, "Genia sta avviando l’ascolto vocale…", Toast.LENGTH_LONG).show();
+            if (wakeStatus != null) wakeStatus.setText("Avvio del servizio richiesto. Attendi il caricamento del modello vocale e verifica la notifica di Giemia.");
+            Toast.makeText(this, "Giemia sta avviando l’ascolto vocale…", Toast.LENGTH_LONG).show();
         } catch (SecurityException error) {
             wakeEnabled = false;
             String detail = error.getMessage() == null ? "" : " " + error.getMessage();
@@ -506,7 +506,7 @@ public class MainActivity extends Activity {
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "it-IT");
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
             intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Parla con Genia");
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Parla con Giemia");
             intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1700L);
             speechRecognizer.startListening(intent);
         } catch (Exception e) { webView.evaluateJavascript("if(window.geniaNativeVoiceError)window.geniaNativeVoiceError('start');", null); }
@@ -614,7 +614,7 @@ public class MainActivity extends Activity {
                     && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && !voiceOnOpen) {
                 ensureWakeWordPermissionAndStart();
             } else {
-                if (wakeStatus != null) wakeStatus.setText("Android non ha autorizzato le notifiche. Apri le impostazioni di Genia, attiva le notifiche e poi riprova.");
+                if (wakeStatus != null) wakeStatus.setText("Android non ha autorizzato le notifiche. Apri le impostazioni di Giemia, attiva le notifiche e poi riprova.");
                 openGeniaNotificationSettings();
             }
         }
