@@ -1,5 +1,7 @@
 # Giemia AI Widget (Android)
 
+L'app installata si presenta come **Giemia**; il logo grafico originale è mantenuto invariato.
+
 Componente Android separato dal calendario Giemia. Non modifica Supabase, Google Calendar o la sincronizzazione.
 
 ## Build
