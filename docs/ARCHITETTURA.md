@@ -1,4 +1,4 @@
-# Architettura di Genia
+# Architettura di Giemia
 
 ## Struttura attuale
 
@@ -15,7 +15,7 @@ Il codice server non deve vivere soltanto nel pannello Supabase. Prima di distri
 
 ## Controlli automatici
 
-La workflow **Genia stability checks** esegue:
+La workflow **Giemia stability checks** esegue:
 1. controllo sintattico di ogni script JavaScript inline e locale;
 2. controllo sintattico del service worker;
 3. validazione del manifest JSON e di alcuni riferimenti essenziali;

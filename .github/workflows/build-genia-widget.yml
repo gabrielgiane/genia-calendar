@@ -1,4 +1,4 @@
-name: Build and publish Genia Android
+name: Build and publish Giemia Android
 on:
   workflow_dispatch:
   push:

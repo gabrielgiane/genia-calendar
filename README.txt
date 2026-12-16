@@ -1,4 +1,4 @@
-GENIA CALENDAR - prima versione di prova
+GIEMIA CALENDAR - prima versione di prova
 
 Per pubblicare su GitHub Pages:
 1. Apri il repository genia-calendar.

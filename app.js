@@ -1,4 +1,4 @@
-/* Genia AI — codice applicativo principale.
+/* Giemia AI — codice applicativo principale.
  * Estratto senza modifiche funzionali da index.html per consentire
  * controlli automatici e una futura suddivisione in moduli indipendenti.
  */
@@ -8,7 +8,7 @@ const colors=['#5276c7','#2f8b68','#a16bc1','#d28a43','#d36d82','#4d9ca5'];
 const today=new Date(); let view=new Date(today.getFullYear(),today.getMonth(),1); let selected=iso(today);
 function readLocal(key,fallback){
  try{const raw=localStorage.getItem(key);return raw===null?fallback:JSON.parse(raw)}
- catch(err){console.warn('Genia: archivio locale non leggibile',key,err);return fallback}
+ catch(err){console.warn('Giemia: archivio locale non leggibile',key,err);return fallback}
 }
 let calendars=readLocal('genia_calendars',null)||[{id:'personal',name:'Google Calendar',color:colors[0]},{id:'work',name:'Lavoro',color:colors[1]},{id:'family',name:'Famiglia',color:colors[2]}];
 let events=readLocal('genia_events',[]);
@@ -17,7 +17,7 @@ if(!Array.isArray(birthdays))birthdays=[];
 if(!Array.isArray(calendars)||!calendars.length)calendars=[{id:'personal',name:'Google Calendar',color:colors[0]},{id:'work',name:'Lavoro',color:colors[1]},{id:'family',name:'Famiglia',color:colors[2]}];
 // Rinomina il calendario personale già esistente senza modificarne ID, eventi o collegamenti Google.
 const personalCalendar=calendars.find(c=>c.id==='personal');
-if(personalCalendar&&personalCalendar.name==='Personale'){personalCalendar.name='Google Calendar';try{localStorage.setItem('genia_calendars',JSON.stringify(calendars))}catch(err){console.warn('Genia: impossibile salvare il nome del calendario',err)}}
+if(personalCalendar&&personalCalendar.name==='Personale'){personalCalendar.name='Google Calendar';try{localStorage.setItem('genia_calendars',JSON.stringify(calendars))}catch(err){console.warn('Giemia: impossibile salvare il nome del calendario',err)}}
 if(!Array.isArray(events))events=[];
 // Calendario dedicato alle festività nazionali, generate per anno e non inviate a Google.
 if(!calendars.some(c=>c.id==='holidays'))calendars.push({id:'holidays',name:'Festività',color:'#c58b45'});
@@ -29,18 +29,18 @@ const SUPABASE_URL='https://imhuiwzyrucesxtdfpdj.supabase.co';
 const SUPABASE_KEY='sb_publishable_KWs1lgQsVTlfqXEEYu9xuA_evK10WO7';
 let supabaseClient=null;
 try{if(window.supabase&&typeof window.supabase.createClient==='function'){const nativeOAuthReturn=new URLSearchParams(window.location.search).get('nativeAuth')==='1';supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:!nativeOAuthReturn}})}}
-catch(err){console.warn('Genia: accesso cloud non disponibile',err)}
+catch(err){console.warn('Giemia: accesso cloud non disponibile',err)}
 const supabaseAvailable=!!supabaseClient;
 window.geniaHandleNativeAuthCallback=async function(code){
  if(!supabaseClient)throw new Error('Servizio di accesso non disponibile.');
  const {data,error}=await supabaseClient.auth.exchangeCodeForSession(code);
  if(error)throw error;
- if(!data.session)throw new Error('Google ha risposto, ma Genia non ha ricevuto una sessione valida. Riprova l’accesso.');
+ if(!data.session)throw new Error('Google ha risposto, ma Giemia non ha ricevuto una sessione valida. Riprova l’accesso.');
  showApp(data.session.user);
 };
 if(window.__geniaPendingAuthCode){
  const code=window.__geniaPendingAuthCode;delete window.__geniaPendingAuthCode;
- window.geniaHandleNativeAuthCallback(code).catch(err=>{console.error('Genia accesso Google:',err);authMessage('Accesso Google non completato: '+(err.message||'errore di sessione'));});
+ window.geniaHandleNativeAuthCallback(code).catch(err=>{console.error('Giemia accesso Google:',err);authMessage('Accesso Google non completato: '+(err.message||'errore di sessione'));});
 }
 let currentUser=null;
 let notificationPreferences={event_notifications_enabled:true,birthday_notifications_enabled:true,daily_summary_enabled:false,daily_summary_time:"08:00:00",daily_summary_days:[1,2,3,4,5,6,7]};
@@ -93,7 +93,7 @@ function dedupeLocalEvents(list,preferredCloudIds=new Set()){
 }
 // Pulisce subito l'archivio locale prima del primo render e prima della sincronizzazione.
 events=dedupeLocalEvents(events);
-try{localStorage.setItem('genia_events',JSON.stringify(events));}catch(err){console.warn('Genia: impossibile salvare la pulizia locale',err)}
+try{localStorage.setItem('genia_events',JSON.stringify(events));}catch(err){console.warn('Giemia: impossibile salvare la pulizia locale',err)}
 async function pullCloudEvents(){
  const allEvents=await fetchAllCloudEvents('*','starts_at');
  const allowedIds=new Set(calendars.map(c=>c.cloudId).filter(Boolean));
@@ -125,7 +125,7 @@ async function syncGoogleCalendar(showResult=false){
   try{
    $('googleCalendarNotice').textContent='Sincronizzazione Google in corso…';
    const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
-   if(sessionError||!session?.access_token)throw new Error('Sessione Genia non valida. Accedi nuovamente.');
+   if(sessionError||!session?.access_token)throw new Error('Sessione Giemia non valida. Accedi nuovamente.');
    // La sincronizzazione non deve mai cancellare eventi Google in automatico.
    const response=await fetch(SUPABASE_URL+'/functions/v1/google-calendar-sync',{
     method:'POST',
@@ -145,7 +145,7 @@ async function syncGoogleCalendar(showResult=false){
    try{
     removedShiftCopies=await cleanupGoogleDuplicatesAutomatically(session.access_token);
    }catch(cleanupError){
-    console.warn('Genia: pulizia duplicati turni Google',cleanupError);
+    console.warn('Giemia: pulizia duplicati turni Google',cleanupError);
     $('googleCalendarNotice').textContent='Sincronizzazione completata. Pulizia duplicati turni da completare: '+(cleanupError.message||'riprova alla prossima apertura')+'.';
    }
    const stamp=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
@@ -155,7 +155,7 @@ async function syncGoogleCalendar(showResult=false){
    if(showResult)alert('Sincronizzazione completata. Nuovi da Google: '+result.imported+'. Inviati a Google: '+result.uploaded+'. Modifiche aggiornate: '+(Number(result.updated_from_google||0)+Number(result.updated_in_google||0))+'.');
   }catch(err){
    $('googleCalendarNotice').textContent='Errore sincronizzazione: '+(err.message||'riprova più tardi');
-   console.error('Genia Google sync:',err);
+   console.error('Giemia Google sync:',err);
    if(showResult)alert(err.message||'Errore durante la sincronizzazione Google.');
   }
  };
@@ -164,8 +164,8 @@ async function syncGoogleCalendar(showResult=false){
   if(navigator.locks&&navigator.locks.request){
    await navigator.locks.request(lockName,{mode:'exclusive',ifAvailable:true},async lock=>{
     if(!lock){
-     $('googleCalendarNotice').textContent='Sincronizzazione già avviata da un’altra finestra di Genia.';
-     if(showResult)alert('Genia sta già sincronizzando da un’altra finestra o dall’app installata. Attendi il completamento.');
+     $('googleCalendarNotice').textContent='Sincronizzazione già avviata da un’altra finestra di Giemia.';
+     if(showResult)alert('Giemia sta già sincronizzando da un’altra finestra o dall’app installata. Attendi il completamento.');
      return;
     }
     await runSync();
@@ -176,15 +176,15 @@ async function syncGoogleCalendar(showResult=false){
    let existing=null;
    try{existing=JSON.parse(localStorage.getItem(storageKey)||'null')}catch(_){}
    if(existing&&existing.expires>now&&existing.owner!==googleSyncLockOwner){
-    $('googleCalendarNotice').textContent='Sincronizzazione già avviata da un’altra finestra di Genia.';
-    if(showResult)alert('Genia sta già sincronizzando da un’altra finestra o dall’app installata. Attendi il completamento.');
+    $('googleCalendarNotice').textContent='Sincronizzazione già avviata da un’altra finestra di Giemia.';
+    if(showResult)alert('Giemia sta già sincronizzando da un’altra finestra o dall’app installata. Attendi il completamento.');
     return;
    }
    const writeLease=()=>localStorage.setItem(storageKey,JSON.stringify({owner:googleSyncLockOwner,expires:Date.now()+9*60*1000}));
    writeLease();
    const confirmed=JSON.parse(localStorage.getItem(storageKey)||'null');
    if(confirmed?.owner!==googleSyncLockOwner){
-    $('googleCalendarNotice').textContent='Sincronizzazione già avviata da un’altra finestra di Genia.';
+    $('googleCalendarNotice').textContent='Sincronizzazione già avviata da un’altra finestra di Giemia.';
     return;
    }
    const heartbeat=setInterval(()=>{
@@ -203,14 +203,14 @@ async function syncGoogleCalendar(showResult=false){
    }
   }
  }catch(err){
-  console.error('Genia lock sincronizzazione:',err);
+  console.error('Giemia lock sincronizzazione:',err);
   $('googleCalendarNotice').textContent='Errore sincronizzazione: '+(err.message||'riprova più tardi');
  }finally{
   googleSyncBusy=false;
   if(btn){btn.disabled=false;btn.textContent='Sincronizza ora';}
  }
 }
-// Aggiorna anche gli eventi creati su Google mentre Genia è aperta.
+// Aggiorna anche gli eventi creati su Google mentre Giemia è aperta.
 let googleAutoSyncTimer=null;
 function startGoogleAutoSync(){
  if(googleAutoSyncTimer!==null)return;
@@ -316,7 +316,7 @@ async function syncLocalToCloud(eventIds=null){
     result=await supabaseClient.from('events').update(row).eq('id',e.cloudId).select().single();
    }else if(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(e.id||''))){
     // The local UUID is also the cloud primary key: retries or two open tabs
-    // cannot insert a second cloud row for the same Genia event.
+    // cannot insert a second cloud row for the same Giemia event.
     row.id=String(e.id);
     result=await supabaseClient.from('events').upsert(row,{onConflict:'id'}).select().single();
    }else{
@@ -345,9 +345,9 @@ async function syncLocalToCloud(eventIds=null){
   if(!targeted)await pullCloudEvents();
   $('accountStatus').textContent=currentUser.email+' · sincronizzato';
  }catch(err){
-  try{localStorage.setItem('genia_events',JSON.stringify(events));}catch(storageError){console.warn('Genia: impossibile salvare i collegamenti cloud',storageError);}
+  try{localStorage.setItem('genia_events',JSON.stringify(events));}catch(storageError){console.warn('Giemia: impossibile salvare i collegamenti cloud',storageError);}
   $('accountStatus').textContent=currentUser.email+' · errore sincronizzazione';
-  console.error('Genia cloud sync:',err);
+  console.error('Giemia cloud sync:',err);
  }finally{
   cloudSyncBusy=false;
   if(cloudSyncPending && currentUser){cloudSyncPending=false;rerun=true;}
@@ -361,7 +361,7 @@ async function syncLocalToCloud(eventIds=null){
 async function bootstrapCloud(user){
  if(!user || cloudUserId===user.id)return;
  const {error}=await supabaseClient.from('profiles').upsert({id:user.id,display_name:user.email},{onConflict:'id'});
- if(error){$('accountStatus').textContent=user.email+' · errore profilo';console.error('Genia profile:',error);return;}
+ if(error){$('accountStatus').textContent=user.email+' · errore profilo';console.error('Giemia profile:',error);return;}
  cloudUserId=user.id;
  await syncLocalToCloud();
  openNotificationEventFromUrl();
@@ -378,11 +378,11 @@ function showApp(user){
  $('appMain').hidden=false;
  $('accountStatus').textContent=user?user.email:'Modalità offline';
  $('logoutBtn').hidden=!user;
- try{render();syncNativeReminders();$('eventDate').value=selected;if(!currentUser)openNotificationEventFromUrl()}catch(err){console.error('Genia: apertura calendario',err)}
+ try{render();syncNativeReminders();$('eventDate').value=selected;if(!currentUser)openNotificationEventFromUrl()}catch(err){console.error('Giemia: apertura calendario',err)}
 }
 async function handleAuth(mode){
  authMessage('');
- if(!supabaseClient){authMessage('Il servizio di accesso non è disponibile in questo momento. Puoi comunque usare Genia con “Continua in modalità offline”.');return;}
+ if(!supabaseClient){authMessage('Il servizio di accesso non è disponibile in questo momento. Puoi comunque usare Giemia con “Continua in modalità offline”.');return;}
  const email=$('authEmail').value.trim(), password=$('authPassword').value;
  if(!email||!password){authMessage('Inserisci email e password.');return}
  if(password.length<6){authMessage('La password deve contenere almeno 6 caratteri.');return}
@@ -393,7 +393,7 @@ async function handleAuth(mode){
    : await supabaseClient.auth.signInWithPassword({email,password});
   if(result.error)throw result.error;
   if(mode==='signup'&&!result.data.session){
-   authMessage('Account creato. Cerca nella posta un messaggio con mittente “Supabase Auth”, aprilo e conferma l’indirizzo per attivare Genia. Controlla anche Spam o Posta indesiderata.');
+   authMessage('Account creato. Cerca nella posta un messaggio con mittente “Supabase Auth”, aprilo e conferma l’indirizzo per attivare Giemia. Controlla anche Spam o Posta indesiderata.');
    return;
   }
   if(result.data.user){
@@ -438,12 +438,12 @@ $('googleLoginBtn').addEventListener('click',async()=>{
 $('signupBtn').addEventListener('click',()=>handleAuth('signup'));
 $('offlineBtn').addEventListener('click',()=>showApp(null));
 $('googleConnectBtn').addEventListener('click',async()=>{
- if(!currentUser || !supabaseClient){alert('Accedi prima a Genia con il tuo account.');return;}
+ if(!currentUser || !supabaseClient){alert('Accedi prima a Giemia con il tuo account.');return;}
  const btn=$('googleConnectBtn');
  btn.disabled=true;btn.textContent='Connessione in corso…';
  try{
   const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
-  if(sessionError||!session?.access_token)throw new Error('Sessione Genia non valida. Esci e accedi di nuovo.');
+  if(sessionError||!session?.access_token)throw new Error('Sessione Giemia non valida. Esci e accedi di nuovo.');
   const response=await fetch(SUPABASE_URL+'/functions/v1/google-calendar-oauth',{
    method:'POST',
    headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY},
@@ -517,7 +517,7 @@ if(supabaseClient){
   supabaseClient.auth.getSession().then(({data})=>{
    if(data.session)showApp(data.session.user);
    else {$('appMain').hidden=true;$('authScreen').hidden=false}
-  }).catch(err=>{console.error('Genia sessione:',err);$('appMain').hidden=true;$('authScreen').hidden=false});
+  }).catch(err=>{console.error('Giemia sessione:',err);$('appMain').hidden=true;$('authScreen').hidden=false});
  }
  supabaseClient.auth.onAuthStateChange((_event,session)=>{
   if(session)showApp(session.user);
@@ -547,7 +547,7 @@ function syncNativeReminders(){
  })): [];
  const summary={enabled:!!notificationPreferences.daily_summary_enabled,time:String(notificationPreferences.daily_summary_time||'08:00').slice(0,5),days:Array.isArray(notificationPreferences.daily_summary_days)?notificationPreferences.daily_summary_days.map(Number):[1,2,3,4,5,6,7]};
  try{window.GeniaNative.syncLocalReminders(JSON.stringify({events:nativeEvents,birthdays:nativeBirthdays,summary}));}
- catch(err){console.warn('Genia: sincronizzazione promemoria Android',err);}
+ catch(err){console.warn('Giemia: sincronizzazione promemoria Android',err);}
 }
 function save(eventIds=null){
  events=dedupeLocalEvents(events);
@@ -555,7 +555,7 @@ function save(eventIds=null){
   localStorage.setItem('genia_calendars',JSON.stringify(calendars));
   localStorage.setItem('genia_events',JSON.stringify(events));
   syncNativeReminders();
- }catch(err){console.error('Genia: salvataggio locale non disponibile',err);alert('Il browser non permette di salvare i dati su questo dispositivo. Prova ad aprire Genia con Chrome.')}
+ }catch(err){console.error('Giemia: salvataggio locale non disponibile',err);alert('Il browser non permette di salvare i dati su questo dispositivo. Prova ad aprire Giemia con Chrome.')}
  if(currentUser&&(!Array.isArray(eventIds)||eventIds.length))syncLocalToCloud(eventIds);
 }
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -601,7 +601,7 @@ function render(){
  const first=new Date(view.getFullYear(),view.getMonth(),1), start=(first.getDay()+6)%7;
  let html='';
  let birthdayEvents=[];
- try{birthdayEvents=birthdaysForView()}catch(err){console.warn('Genia: compleanni non disponibili nella griglia',err)}
+ try{birthdayEvents=birthdaysForView()}catch(err){console.warn('Giemia: compleanni non disponibili nella griglia',err)}
  const holidayEvents=holidaysForView();
  for(let i=0;i<42;i++){
   let d=new Date(view.getFullYear(),view.getMonth(),i-start+1), key=iso(d);
@@ -613,9 +613,9 @@ function render(){
  $('days').innerHTML=html;
  document.querySelectorAll('#days [data-date]').forEach(el=>el.addEventListener('click',()=>{selected=el.dataset.date;render();$('eventDate').value=selected}));
  // I pannelli accessori sono isolati: non bloccano più il calendario se qualcosa va storto.
- try{renderBirthdays()}catch(err){console.error('Genia: errore nel pannello compleanni',err)}
- try{renderCalendars()}catch(err){console.error('Genia: errore nel pannello calendari',err)}
- try{renderEventList()}catch(err){console.error('Genia: errore nella lista impegni',err)}
+ try{renderBirthdays()}catch(err){console.error('Giemia: errore nel pannello compleanni',err)}
+ try{renderCalendars()}catch(err){console.error('Giemia: errore nel pannello calendari',err)}
+ try{renderEventList()}catch(err){console.error('Giemia: errore nella lista impegni',err)}
 }
 function eventDuration(e){const n=Number(e.durationMinutes);return Number.isFinite(n)&&n>0?Math.min(1440,n):60}
 function openNotificationEventFromUrl(){
@@ -628,7 +628,7 @@ function openNotificationEventFromUrl(){
  const dateLabel=new Date(ev.date+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  const timeLabel=ev.allDay?'Tutto il giorno':('Alle '+(ev.time||''));
  const backdrop=document.createElement('div');backdrop.id='notificationEventBackdrop';backdrop.className='notification-event-backdrop';
- backdrop.innerHTML='<section class="notification-event-card" role="dialog" aria-modal="true" aria-labelledby="notificationEventTitle"><div class="muted">Promemoria appuntamento</div><h2 id="notificationEventTitle">'+esc(ev.title)+'</h2><div class="event-meta">📅 '+esc(dateLabel)+'</div><div class="event-meta">🕒 '+esc(timeLabel)+'</div><div class="event-meta">Calendario: '+esc(cal?.name||'Genia Calendar')+'</div>'+(ev.notes?'<div class="event-notes">'+esc(ev.notes)+'</div>':'')+'<div class="form-actions"><button type="button" id="closeNotificationEvent">Chiudi</button></div></section>';
+ backdrop.innerHTML='<section class="notification-event-card" role="dialog" aria-modal="true" aria-labelledby="notificationEventTitle"><div class="muted">Promemoria appuntamento</div><h2 id="notificationEventTitle">'+esc(ev.title)+'</h2><div class="event-meta">📅 '+esc(dateLabel)+'</div><div class="event-meta">🕒 '+esc(timeLabel)+'</div><div class="event-meta">Calendario: '+esc(cal?.name||'Giemia Calendar')+'</div>'+(ev.notes?'<div class="event-notes">'+esc(ev.notes)+'</div>':'')+'<div class="form-actions"><button type="button" id="closeNotificationEvent">Chiudi</button></div></section>';
  document.body.appendChild(backdrop);
  const close=()=>{backdrop.remove();const url=new URL(window.location.href);url.searchParams.delete('openEvent');history.replaceState({},'',url.pathname+url.search+url.hash);};
  backdrop.querySelector('#closeNotificationEvent').addEventListener('click',close);
@@ -686,7 +686,7 @@ async function loadCloudBirthdays(){
   localStorage.setItem(birthdayStorageKey(),JSON.stringify(birthdays));
   syncNativeReminders();
   render();
- }catch(err){console.error('Genia: caricamento compleanni',err);$('birthdayList').innerHTML='<div class="empty">Non è stato possibile caricare i compleanni dal cloud.</div>';}
+ }catch(err){console.error('Giemia: caricamento compleanni',err);$('birthdayList').innerHTML='<div class="empty">Non è stato possibile caricare i compleanni dal cloud.</div>';}
 }
 
 async function loadNotificationSettings(){
@@ -707,14 +707,14 @@ async function loadNotificationSettings(){
   renderCalendars();
   syncNativeReminders();
   await refreshPushStatus();
- }catch(err){console.error('Genia: impostazioni notifiche',err);$('notificationStatus').textContent='Impossibile caricare le impostazioni notifiche.';}
+ }catch(err){console.error('Giemia: impostazioni notifiche',err);$('notificationStatus').textContent='Impossibile caricare le impostazioni notifiche.';}
 }
 async function saveNotificationPreferences(){
  if(!currentUser||!supabaseClient)return;
  const days=Array.from(document.querySelectorAll('[data-summary-day]:checked')).map(x=>Number(x.dataset.summaryDay));
  notificationPreferences={...notificationPreferences,event_notifications_enabled:$('eventNotificationsEnabled').checked,birthday_notifications_enabled:$('birthdayNotificationsEnabled').checked,daily_summary_enabled:$('dailySummaryEnabled').checked,daily_summary_time:$('dailySummaryTime').value||'08:00',daily_summary_days:days};
  const {error}=await supabaseClient.from('user_notification_preferences').upsert({user_id:currentUser.id,event_notifications_enabled:notificationPreferences.event_notifications_enabled,birthday_notifications_enabled:notificationPreferences.birthday_notifications_enabled,daily_summary_enabled:notificationPreferences.daily_summary_enabled,daily_summary_time:notificationPreferences.daily_summary_time,daily_summary_days:notificationPreferences.daily_summary_days},{onConflict:'user_id'});
- if(error){console.error('Genia: salvataggio preferenze',error);$('notificationStatus').textContent='Non è stato possibile salvare le preferenze.';}
+ if(error){console.error('Giemia: salvataggio preferenze',error);$('notificationStatus').textContent='Non è stato possibile salvare le preferenze.';}
  syncNativeReminders();
 }
 async function toggleCalendarNotifications(id){
@@ -733,9 +733,9 @@ function urlBase64ToUint8Array(value){
 }
 async function refreshPushStatus(){
  const btn=$('enableNotifications'),testBtn=$('testNotificationButton');if(!btn)return;
- if(window.GeniaNative){btn.disabled=false;btn.textContent='Attiva notifiche Android';if(testBtn)testBtn.disabled=false;$('notificationStatus').textContent='Genia usa notifiche Android native: gli avvisi programmati non dipendono dal browser.';syncNativeReminders();return;}
+ if(window.GeniaNative){btn.disabled=false;btn.textContent='Attiva notifiche Android';if(testBtn)testBtn.disabled=false;$('notificationStatus').textContent='Giemia usa notifiche Android native: gli avvisi programmati non dipendono dal browser.';syncNativeReminders();return;}
  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){btn.disabled=true;if(testBtn)testBtn.disabled=true;$('notificationStatus').textContent='Questo browser non supporta le notifiche push.';return;}
- if(!currentUser){btn.disabled=true;if(testBtn)testBtn.disabled=true;$('notificationStatus').textContent='Accedi a Genia per attivare le notifiche.';return;}
+ if(!currentUser){btn.disabled=true;if(testBtn)testBtn.disabled=true;$('notificationStatus').textContent='Accedi a Giemia per attivare le notifiche.';return;}
  try{
   const registration=await navigator.serviceWorker.ready,subscription=await registration.pushManager.getSubscription();
   let cloudRegistered=false;
@@ -754,12 +754,12 @@ async function refreshPushStatus(){
 }
 async function getGeniaNotificationSession(){
  const {data:{session},error}=await supabaseClient.auth.getSession();
- if(error||!session?.access_token)throw new Error('Sessione Genia non valida. Accedi nuovamente.');
+ if(error||!session?.access_token)throw new Error('Sessione Giemia non valida. Accedi nuovamente.');
  return session;
 }
 async function enablePushNotifications(){
  if(window.GeniaNative){window.GeniaNative.requestNotificationPermission();$('notificationStatus').textContent='Richiesta del permesso notifiche Android…';return;}
- if(!currentUser||!supabaseClient){alert('Per attivare le notifiche devi accedere con il tuo account Genia.');return;}
+ if(!currentUser||!supabaseClient){alert('Per attivare le notifiche devi accedere con il tuo account Giemia.');return;}
  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){alert('Le notifiche push non sono supportate da questo browser.');return;}
  const btn=$('enableNotifications');btn.disabled=true;btn.textContent='Attendere…';
  try{
@@ -812,7 +812,7 @@ function renderBirthdays(){
  }).join('');
 }
  // Gestione delegata: funziona sia nell'elenco compleanni sia nella vista del singolo giorno,
- // anche quando Genia ricrea dinamicamente i pulsanti durante il rendering.
+ // anche quando Giemia ricrea dinamicamente i pulsanti durante il rendering.
  document.addEventListener('click',async e=>{
   const editButton=e.target.closest?.('button[data-birthday-edit]');
   if(editButton){
@@ -942,7 +942,7 @@ async function deleteCalendar(id){
 $('addCalendar').onclick=async()=>{const values=await geniaDialog({title:'Nuovo calendario',fields:[{label:'Nome del calendario',value:''}],confirmText:'Crea'});if(!values||!values[0].trim())return;let id='cal-'+Date.now();calendars.push({id,name:values[0].trim(),color:colors[calendars.length%colors.length]});visible.add(id);save();render()};
 
 
-/* Genia AI: chat testuale con dettatura vocale del browser */
+/* Giemia AI: chat testuale con dettatura vocale del browser */
 let geniaAIHistory=[];
 let geniaAIPendingAction=null;
 let geniaAIHistoryOwner='';
@@ -961,7 +961,7 @@ function geniaAIConversationTitle(messages){
 }
 function saveGeniaAIPendingAction(token){
  geniaAIPendingAction=token;
- try{localStorage.setItem(geniaAIPendingStorageKey(),JSON.stringify({token,expiresAt:Date.now()+5*60*1000}))}catch(err){console.warn('Genia AI: conferma non salvata',err)}
+ try{localStorage.setItem(geniaAIPendingStorageKey(),JSON.stringify({token,expiresAt:Date.now()+5*60*1000}))}catch(err){console.warn('Giemia AI: conferma non salvata',err)}
 }
 function clearGeniaAIPendingAction(){
  geniaAIPendingAction=null;
@@ -993,7 +993,7 @@ function loadGeniaAIHistory(){
   geniaAIHistory=current?current.messages.slice():[];
   saveGeniaAIHistory();
  }catch(err){
-  console.warn('Genia AI: archivio conversazioni non leggibile',err);
+  console.warn('Giemia AI: archivio conversazioni non leggibile',err);
   geniaAIConversations=[];geniaAIHistory=[];geniaAICurrentConversationId=geniaAINewConversationId();
   saveGeniaAIHistory();
  }
@@ -1012,7 +1012,7 @@ function saveGeniaAIHistory(){
   localStorage.setItem(geniaAIActiveConversationKey(),geniaAICurrentConversationId);
   localStorage.setItem(geniaAIStorageKey(),JSON.stringify(geniaAIHistory.slice(-24)));
   renderGeniaAIConversationList();
- }catch(err){console.warn('Genia AI: cronologia non salvata',err)}
+ }catch(err){console.warn('Giemia AI: cronologia non salvata',err)}
 }
 function renderGeniaAIConversationList(){
  const list=$('geniaAIConversationList');if(!list)return;
@@ -1059,7 +1059,7 @@ async function acquireGeniaAIWakeLock(){
     if(geniaAIVoiceWakeLock===lock)geniaAIVoiceWakeLock=null;
     if(geniaAIVoiceConversation&&document.visibilityState==='visible')setTimeout(()=>acquireGeniaAIWakeLock(),250);
    },{once:true});
-  }catch(err){console.warn('Genia: impossibile mantenere acceso lo schermo',err)}
+  }catch(err){console.warn('Giemia: impossibile mantenere acceso lo schermo',err)}
   finally{geniaAIWakeLockRequest=null}
  })();
  return geniaAIWakeLockRequest;
@@ -1067,7 +1067,7 @@ async function acquireGeniaAIWakeLock(){
 async function releaseGeniaAIWakeLock(){
  const lock=geniaAIVoiceWakeLock;geniaAIVoiceWakeLock=null;
  if(!lock)return;
- try{await lock.release()}catch(err){console.warn('Genia: rilascio wake lock non riuscito',err)}
+ try{await lock.release()}catch(err){console.warn('Giemia: rilascio wake lock non riuscito',err)}
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState==='visible'&&geniaAIVoiceConversation)acquireGeniaAIWakeLock();
@@ -1093,15 +1093,15 @@ function stopGeniaAIVoice(){
 }
 function normalizeGeniaVoiceText(text){
  return String(text||'')
-  .replace(/\beugenia\b/gi,'Genia')
-  .replace(/\b(genio|genìo)\b/gi,'Genia');
+  .replace(/\beugenia\b/gi,'Giemia')
+  .replace(/\b(genio|genìo)\b/gi,'Giemia');
 }
 function startGeniaAIListening(){
  if(window.GeniaNative){
   if(!geniaAIVoiceConversation||!geniaAIVoiceEnabled)return;
   acquireGeniaAIWakeLock();
   const button=$('geniaAIMic');if(button){button.classList.add('recording');button.textContent='■'}
-  $('geniaAIStatus').textContent='Genia ti ascolta. Parla quando vuoi.';
+  $('geniaAIStatus').textContent='Giemia ti ascolta. Parla quando vuoi.';
   window.GeniaNative.startSpeechInput();
   return;
  }
@@ -1135,7 +1135,7 @@ function startGeniaAIListening(){
   silenceTimer=setTimeout(sendRecognizedText,1700);
  };
  button.classList.add('recording');button.textContent='■';
- status.textContent='Genia ti ascolta. Quando finisci di parlare, invierà il messaggio automaticamente.';
+ status.textContent='Giemia ti ascolta. Quando finisci di parlare, invierà il messaggio automaticamente.';
  recognition.onresult=event=>{
   let interim='';
   for(let i=event.resultIndex;i<event.results.length;i++){
@@ -1166,7 +1166,7 @@ function startGeniaAIListening(){
    if(silenceTimer){clearTimeout(silenceTimer);silenceTimer=null;}
    if(geniaAIVoiceConversation&&geniaAIVoiceEnabled){
     if(geniaAIRecognitionError==='not-allowed'||geniaAIRecognitionError==='service-not-allowed')return;
-    status.textContent='Genia ti ascolta…';
+    status.textContent='Giemia ti ascolta…';
     setTimeout(()=>startGeniaAIListening(),geniaAIRecognitionError==='no-speech'?900:500);
    }else if(!hadSpeech&&status.textContent.indexOf('Riprovo')<0){
     status.textContent='Non ho riconosciuto parole. Premi il microfono e riprova.';
@@ -1200,13 +1200,13 @@ function isGeniaConversationFarewell(text){
   .trim();
  if(!value)return false;
  // Congedi espliciti, riconosciuti anche se sono la prima frase pronunciata.
- const explicitFarewell=/^(?:(?:no|no grazie|no grazie mille|no niente|niente|non serve|non mi serve|non ho altro|non ho altre domande|lascia stare|ok|okay|va bene|perfetto|bene|a posto|grazie|molte grazie|ti ringrazio)\s+)*(?:ciao\s+(?:a presto|alla prossima|ci sentiamo|ci vediamo|buona giornata|buona serata|buonanotte)|ciao\s+e\s+grazie|arrivederci|a presto|a dopo|alla prossima|ci sentiamo|ci vediamo|ci aggiorniamo|ti saluto|un saluto|buon proseguimento|buona continuazione|buon lavoro|buona giornata|buona serata|buonanotte|basta così|basta|stop|fine|per oggi basta|per ora basta|per adesso è tutto|è tutto|abbiamo finito|chiudi conversazione)(?:\s+(?:genia|e grazie|grazie|a presto))*$/;
+ const explicitFarewell=/^(?:(?:no|no grazie|no grazie mille|no niente|niente|non serve|non mi serve|non ho altro|non ho altre domande|lascia stare|ok|okay|va bene|perfetto|bene|a posto|grazie|molte grazie|ti ringrazio)\s+)*(?:ciao\s+(?:a presto|alla prossima|ci sentiamo|ci vediamo|buona giornata|buona serata|buonanotte)|ciao\s+e\s+grazie|arrivederci|a presto|a dopo|alla prossima|ci sentiamo|ci vediamo|ci aggiorniamo|ti saluto|un saluto|buon proseguimento|buona continuazione|buon lavoro|buona giornata|buona serata|buonanotte|basta così|basta|stop|fine|per oggi basta|per ora basta|per adesso è tutto|è tutto|abbiamo finito|chiudi conversazione)(?:\s+(?:giemia|e grazie|grazie|a presto))*$/;
  if(explicitFarewell.test(value))return true;
  // "Ciao", "grazie", "niente" da soli sono ambigui: all'avvio salutano;
  // dopo almeno uno scambio possono invece indicare che l'utente ha finito.
  const hasPreviousExchange=geniaAIVoiceConversation?geniaAIVoiceSessionHasExchange:geniaAIHistory.filter(item=>item&&['user','model'].includes(item.role)).length>1;
  if(!hasPreviousExchange)return false;
- return /^(?:(?:no|ok|okay|va bene|d'accordo|perfetto|bene|grazie|molte grazie|ti ringrazio|a posto|niente|no niente|non serve|non mi serve|per oggi basta|per ora basta|abbiamo finito)\s+)*(?:ciao|ciao genia|arrivederci|a presto|a dopo|alla prossima|ci sentiamo|ci vediamo|buona giornata|buona serata|buonanotte|basta così|basta|stop|fine)(?:\s+(?:genia|e grazie|grazie|a presto))*$/.test(value)
+ return /^(?:(?:no|ok|okay|va bene|d'accordo|perfetto|bene|grazie|molte grazie|ti ringrazio|a posto|niente|no niente|non serve|non mi serve|per oggi basta|per ora basta|abbiamo finito)\s+)*(?:ciao|ciao giemia|arrivederci|a presto|a dopo|alla prossima|ci sentiamo|ci vediamo|buona giornata|buona serata|buonanotte|basta così|basta|stop|fine)(?:\s+(?:giemia|e grazie|grazie|a presto))*$/.test(value)
   || /^(?:ok|okay|va bene|d'accordo|perfetto|bene|grazie|molte grazie|ti ringrazio|a posto|niente|no niente|no grazie|niente grazie|non serve|non mi serve|non ho altro|non ho altre domande|per oggi basta|per ora basta|per adesso è tutto|è tutto|abbiamo finito|basta così|basta|stop|fine)$/.test(value);
 }
 window.geniaStartNativeVoiceSession=function(){
@@ -1216,7 +1216,7 @@ window.geniaStartNativeVoiceSession=function(){
 };
 window.geniaNativeNotificationPermission=function(granted){
  const status=$('notificationStatus');
- if(status)status.textContent=granted?'Permesso notifiche Android attivo. Gli appuntamenti con promemoria verranno programmati sul telefono.':'Permesso notifiche negato. Attivalo nelle impostazioni Android di Genia.';
+ if(status)status.textContent=granted?'Permesso notifiche Android attivo. Gli appuntamenti con promemoria verranno programmati sul telefono.':'Permesso notifiche negato. Attivalo nelle impostazioni Android di Giemia.';
  if(granted)syncNativeReminders();
 };
 window.geniaOpenNativeEvent=function(eventId){
@@ -1242,7 +1242,7 @@ window.geniaNativeVoiceError=function(error){
  if(button){button.classList.remove('recording');button.textContent='〰'}
  if(error===6||error===7||error==='empty'){
   geniaAIVoiceConversation=false;stopGeniaAIListening();releaseGeniaAIWakeLock();
-  if(status)status.textContent='Conversazione terminata per inattività. Genia torna in ascolto.';
+  if(status)status.textContent='Conversazione terminata per inattività. Giemia torna in ascolto.';
   if(window.GeniaNative)window.GeniaNative.startWakeWord();
  }else{
   if(status)status.textContent='Non riesco a riconoscere la voce. Premi il microfono e riprova.';
@@ -1255,7 +1255,7 @@ function speakGeniaAIReply(text){
   return;
  }
  stopGeniaAIListening();stopGeniaAIVoice();
- const spoken=removeGeniaSpeechEmoji(String(text||'').replace(/Genia/gi,'Genìa'));
+ const spoken=removeGeniaSpeechEmoji(String(text||'').replace(/Giemia/gi,'Giè-mia'));
  if(!spoken){if(geniaAIVoiceConversation)startGeniaAIListening();return}
  if(window.GeniaNative){
   acquireGeniaAIWakeLock();
@@ -1345,13 +1345,13 @@ function renderGeniaAIChat(){
  const log=$('geniaAIChat');if(!log)return;
  log.replaceChildren();
  if(!geniaAIHistory.length){
-  const welcome=document.createElement('div');welcome.className='genia-ai-msg model';welcome.textContent='Ciao! Sono Genia. Puoi scrivermi oppure premere il microfono per dettare un messaggio.';log.append(welcome);
+  const welcome=document.createElement('div');welcome.className='genia-ai-msg model';welcome.textContent='Ciao! Sono Giemia. Puoi scrivermi oppure premere il microfono per dettare un messaggio.';log.append(welcome);
  }else{
   geniaAIHistory.slice(-24).forEach(item=>{
    const bubble=document.createElement('div');bubble.className='genia-ai-msg '+(item.role==='user'?'user':'model');bubble.textContent=item.text;
    if(item.role==='model'){
     const wrap=document.createElement('div');wrap.className='genia-ai-answer';wrap.append(bubble);
-    const copy=document.createElement('button');copy.type='button';copy.className='genia-ai-copy';copy.textContent='Copia';copy.setAttribute('aria-label','Copia tutta la risposta di Genia');
+    const copy=document.createElement('button');copy.type='button';copy.className='genia-ai-copy';copy.textContent='Copia';copy.setAttribute('aria-label','Copia tutta la risposta di Giemia');
     copy.addEventListener('click',()=>copyGeniaAIMessage(item.text,copy));wrap.append(copy);log.append(wrap);
    }else log.append(bubble);
   });
@@ -1362,14 +1362,14 @@ function renderGeniaAIChat(){
 async function sendGeniaAIMessage(){
  const input=$('geniaAIInput'),status=$('geniaAIStatus'),send=$('geniaAISend'),mic=$('geniaAIMic');
  const message=input.value.trim();if(!message)return;
- if(!currentUser||!supabaseClient){status.textContent='Per usare Genia AI accedi prima con il tuo account Genia.';return}
+ if(!currentUser||!supabaseClient){status.textContent='Per usare Giemia AI accedi prima con il tuo account Giemia.';return}
  loadGeniaAIHistory();
  geniaAIHistory.push({role:'user',text:message});saveGeniaAIHistory();renderGeniaAIChat();
- input.value='';send.disabled=true;mic.disabled=true;status.textContent='Genia sta pensando…';
+ input.value='';send.disabled=true;mic.disabled=true;status.textContent='Giemia sta pensando…';
  if(isGeniaConversationFarewell(message)){
   geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();
   const farewell='Va bene, a presto!';geniaAIHistory.push({role:'model',text:farewell});geniaAIHistory=geniaAIHistory.slice(-24);saveGeniaAIHistory();renderGeniaAIChat();
-  status.textContent='Conversazione conclusa. Genia torna in ascolto.';
+  status.textContent='Conversazione conclusa. Giemia torna in ascolto.';
   send.disabled=false;mic.disabled=false;speakGeniaAIReply(farewell);
   return;
  }
@@ -1387,7 +1387,7 @@ async function sendGeniaAIMessage(){
   });
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(result.error||'Servizio AI momentaneamente non disponibile.');
-  if(typeof result.reply!=='string'||!result.reply.trim())throw new Error('Genia non ha restituito una risposta. Riprova.');
+  if(typeof result.reply!=='string'||!result.reply.trim())throw new Error('Giemia non ha restituito una risposta. Riprova.');
   if(result.action?.type==='pending_update'&&typeof result.action.token==='string')saveGeniaAIPendingAction(result.action.token);
   if(['updated','deleted','birthday_updated','birthday_deleted','birthday_created'].includes(result.action?.type))clearGeniaAIPendingAction();
   if(geniaAIVoiceConversation)geniaAIVoiceSessionHasExchange=true;
@@ -1398,14 +1398,14 @@ async function sendGeniaAIMessage(){
   if(['birthday_created','birthday_updated','birthday_deleted'].includes(actionType)){
     status.textContent='Rubrica compleanni aggiornata. Aggiorno il calendario…';
     try{await loadCloudBirthdays();status.textContent='Rubrica compleanni aggiornata correttamente.'}
-    catch(refreshErr){console.warn('Genia AI: aggiornamento rubrica compleanni',refreshErr);status.textContent='Modifica salvata. Riapri la rubrica per aggiornare la vista.'}
+    catch(refreshErr){console.warn('Giemia AI: aggiornamento rubrica compleanni',refreshErr);status.textContent='Modifica salvata. Riapri la rubrica per aggiornare la vista.'}
   }else if(['created','updated','deleted'].includes(actionType)){
-    status.textContent=actionType==='deleted'?'Appuntamento eliminato. Sincronizzo Google…':actionType==='updated'?'Appuntamento aggiornato. Sincronizzo Google…':'Appuntamento salvato in Genia. Aggiorno il calendario e provo la sincronizzazione Google…';
-    try{await syncGoogleCalendar(false);await pullCloudEvents();status.textContent=actionType==='deleted'?'Appuntamento eliminato. Genia Calendar è aggiornato.':actionType==='updated'?'Appuntamento aggiornato. Genia Calendar è aggiornato.':'Appuntamento salvato. Genia Calendar è aggiornato.'}
-    catch(syncErr){console.warn('Genia AI: aggiornamento calendario dopo l’operazione',syncErr);status.textContent='Modifica salvata in Genia. La sincronizzazione può essere riprovata dal pulsante Google.'}
-  }else status.textContent='Genia è pronta. Puoi continuare la conversazione.';
+    status.textContent=actionType==='deleted'?'Appuntamento eliminato. Sincronizzo Google…':actionType==='updated'?'Appuntamento aggiornato. Sincronizzo Google…':'Appuntamento salvato in Giemia. Aggiorno il calendario e provo la sincronizzazione Google…';
+    try{await syncGoogleCalendar(false);await pullCloudEvents();status.textContent=actionType==='deleted'?'Appuntamento eliminato. Giemia Calendar è aggiornato.':actionType==='updated'?'Appuntamento aggiornato. Giemia Calendar è aggiornato.':'Appuntamento salvato. Giemia Calendar è aggiornato.'}
+    catch(syncErr){console.warn('Giemia AI: aggiornamento calendario dopo l’operazione',syncErr);status.textContent='Modifica salvata in Giemia. La sincronizzazione può essere riprovata dal pulsante Google.'}
+  }else status.textContent='Giemia è pronta. Puoi continuare la conversazione.';
  }catch(err){
-  console.error('Genia AI:',err);
+  console.error('Giemia AI:',err);
   geniaAIHistory.push({role:'model',text:'Non sono riuscita a rispondere: '+(err.message||'errore di connessione')});saveGeniaAIHistory();renderGeniaAIChat();
   status.textContent='Controlla la connessione e la configurazione AI.';
  }finally{send.disabled=false;mic.disabled=false;input.focus()}
@@ -1421,7 +1421,7 @@ $('geniaAIVoiceToggle').addEventListener('click',()=>{
  try{localStorage.setItem('genia_ai_voice_enabled',String(geniaAIVoiceEnabled))}catch{}
  if(!geniaAIVoiceEnabled){geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock()}
  updateGeniaAIVoiceButton();
- $('geniaAIStatus').textContent=geniaAIVoiceEnabled?'Voce attivata. Premi una volta il microfono per iniziare la conversazione vocale.':'Voce disattivata. Genia continuerà a rispondere per iscritto.';
+ $('geniaAIStatus').textContent=geniaAIVoiceEnabled?'Voce attivata. Premi una volta il microfono per iniziare la conversazione vocale.':'Voce disattivata. Giemia continuerà a rispondere per iscritto.';
 });
 $('geniaAIVoiceStop').addEventListener('click',()=>{
  geniaAIVoiceConversation=false;stopGeniaAIListening();stopGeniaAIVoice();releaseGeniaAIWakeLock();
@@ -1464,7 +1464,7 @@ $('geniaAIMic').addEventListener('click',()=>{
  recognition.onend=()=>{
   if(geniaAIRecognition===recognition)geniaAIRecognition=null;
   button.classList.remove('recording');button.textContent='🎙';
-  if(finalText.trim()){status.textContent='Messaggio dettato. Premi invia per parlare con Genia.';$('geniaAIInput').focus()}
+  if(finalText.trim()){status.textContent='Messaggio dettato. Premi invia per parlare con Giemia.';$('geniaAIInput').focus()}
   else if(status.textContent==='Ti ascolto… parla adesso.')status.textContent='Non ho rilevato parole. Riprova.';
  };
  try{recognition.start()}catch(err){geniaAIRecognition=null;button.classList.remove('recording');button.textContent='🎙';status.textContent='Impossibile avviare il microfono.'}
@@ -1473,8 +1473,8 @@ $('geniaAIMic').addEventListener('click',()=>{
 
 render();$('eventDate').value=selected;
 
-// Apertura diretta della sezione Genia AI dai pulsanti del widget Android.
-// Il widget non conserva credenziali: la chat usa la normale sessione Genia del browser.
+// Apertura diretta della sezione Giemia AI dai pulsanti del widget Android.
+// Il widget non conserva credenziali: la chat usa la normale sessione Giemia del browser.
 const geniaWidgetMode=new URLSearchParams(window.location.search).get('geniaWidget');
 if(geniaWidgetMode==='chat'||geniaWidgetMode==='voice'){
  window.addEventListener('load',()=>{
@@ -1601,16 +1601,16 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
    const url=URL.createObjectURL(blob),link=document.createElement('a');
    link.href=url;link.download='genia-backup-'+new Date().toISOString().slice(0,10)+'.json';
    document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
-   setStatus('Copia di sicurezza creata: include calendari, appuntamenti, compleanni, preferenze e conversazioni Genia presenti su questo dispositivo.');
-  }catch(error){console.error('Genia backup export:',error);setStatus(error.message||'Non è stato possibile creare il backup.')}
+   setStatus('Copia di sicurezza creata: include calendari, appuntamenti, compleanni, preferenze e conversazioni Giemia presenti su questo dispositivo.');
+  }catch(error){console.error('Giemia backup export:',error);setStatus(error.message||'Non è stato possibile creare il backup.')}
  });
  if(importInput)importInput.addEventListener('change',async()=>{
   const file=importInput.files&&importInput.files[0];if(!file)return;
   try{
    if(file.size>15*1024*1024)throw new Error('Il file supera il limite di 15 MB.');
    const backup=JSON.parse(await file.text());
-   if(!backup||backup.format!=='genia-calendar-backup'||![1,2].includes(backup.schemaVersion)||!backup.data||typeof backup.data!=='object'||Array.isArray(backup.data))throw new Error('Il file non è un backup Genia valido o appartiene a una versione non supportata.');
-   if(backup.schemaVersion===2&&backup.accountId!==accountId())throw new Error('Questo backup appartiene a un altro account. Accedi con lo stesso account Genia usato per crearlo.');
+   if(!backup||backup.format!=='genia-calendar-backup'||![1,2].includes(backup.schemaVersion)||!backup.data||typeof backup.data!=='object'||Array.isArray(backup.data))throw new Error('Il file non è un backup Giemia valido o appartiene a una versione non supportata.');
+   if(backup.schemaVersion===2&&backup.accountId!==accountId())throw new Error('Questo backup appartiene a un altro account. Accedi con lo stesso account Giemia usato per crearlo.');
    const data={...backup.data},keys=allowedKeys(),birthdayKey=birthdayStorageKey();
    // Versione 1 usava una chiave compleanni generica: migra solo quel dato nel profilo corrente.
    if(backup.schemaVersion===1&&Object.prototype.hasOwnProperty.call(data,'genia_birthdays')){
@@ -1626,9 +1626,9 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
    if(!Object.keys(data).length)throw new Error('Il backup è vuoto.');
    if(!confirm('Vuoi ripristinare questa copia? I dati locali presenti nel file verranno sostituiti. Se necessario, esporta prima una copia dello stato attuale.')){setStatus('Ripristino annullato. I dati non sono stati modificati.');return}
    keys.forEach(key=>{if(Object.prototype.hasOwnProperty.call(data,key))localStorage.setItem(key,JSON.stringify(data[key]))});
-   setStatus('Ripristino completato. Genia si riavvierà per caricare i dati.');
+   setStatus('Ripristino completato. Giemia si riavvierà per caricare i dati.');
    setTimeout(()=>window.location.reload(),700);
-  }catch(error){console.error('Genia backup import:',error);setStatus(error.message||'File non valido. I dati non sono stati modificati.')}
+  }catch(error){console.error('Giemia backup import:',error);setStatus(error.message||'File non valido. I dati non sono stati modificati.')}
   finally{importInput.value=''}
  });
 })();

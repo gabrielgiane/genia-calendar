@@ -292,8 +292,8 @@ Deno.serve(async (req: Request) => {
         throw new Error("Chiavi push non inizializzate");
       }
       const sent = await sendToUser(userData.user.id, {
-        title: "Genia Calendar · Notifica di prova",
-        body: "Perfetto! Il telefono sta ricevendo le notifiche di Genia.",
+        title: "Giemia Calendar · Notifica di prova",
+        body: "Perfetto! Il telefono sta ricevendo le notifiche di Giemia.",
         tag: "genia-test-" + crypto.randomUUID(),
         url: "./",
       }, secrets);
