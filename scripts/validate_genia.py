@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static regression checks for Genia's single-page web application.
+"""Static regression checks for Giemia's single-page web application.
 
 This deliberately uses only Python's standard library and Node.js so the
 checks run in GitHub Actions without installing application dependencies.
