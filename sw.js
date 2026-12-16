@@ -1,4 +1,4 @@
-const CACHE_NAME = "genia-calendar-v6";
+const CACHE_NAME = "genia-calendar-v7";
 
 self.addEventListener("install", event => {
   event.waitUntil(self.skipWaiting());
@@ -19,7 +19,7 @@ self.addEventListener("push", event => {
   } catch {
     payload = { body: event.data ? event.data.text() : "" };
   }
-  const title = payload.title || "Genia Calendar";
+  const title = payload.title || "Giemia Calendar";
   const options = {
     body: payload.body || "Hai un nuovo promemoria.",
     icon: "./genia-logo.jpg",
@@ -60,7 +60,7 @@ self.addEventListener("notificationclick", event => {
               if (navigated) return;
             }
           } catch (error) {
-            console.warn("Genia: apertura notifica nella finestra esistente non riuscita", error);
+            console.warn("Giemia: apertura notifica nella finestra esistente non riuscita", error);
           }
         }
       }
