@@ -1289,14 +1289,13 @@ function speakGeniaAIReply(text){
  const italian=voices.find(v=>/^it(-|_)/i.test(v.lang));
  if(italian)utterance.voice=italian;
  utterance.onstart=()=>acquireGeniaAIWakeLock();
- utterance.onend=()=>{if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening();else if(window.GeniaNative)window.GeniaNative.startWakeWord()};
- utterance.onerror=()=>{const status=$('geniaAIStatus');if(status)status.textContent='Non riesco a riprodurre la voce. Controlla il volume multimediale.';if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening();else if(window.GeniaNative)window.GeniaNative.startWakeWord()};
+ utterance.onend=()=>{if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening()};
+ utterance.onerror=()=>{const status=$('geniaAIStatus');if(status)status.textContent='Non riesco a riprodurre la voce. Controlla il volume multimediale.';if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening()};
  window.speechSynthesis.speak(utterance);
 }
 window.geniaNativeSpeechFinished=function(success){
  if(!success){const status=$('geniaAIStatus');if(status)status.textContent='Sintesi vocale Android non disponibile. Controlla il motore vocale e il volume multimediale.'}
  if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)startGeniaAIListening();
- else if(window.GeniaNative)window.GeniaNative.startWakeWord();
 };
 async function copyGeniaAIMessage(text,button){
  const original=button.textContent;
