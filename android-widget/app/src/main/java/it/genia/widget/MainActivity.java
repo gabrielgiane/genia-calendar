@@ -66,6 +66,8 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // Disattiva eventuali vecchie sessioni di ascolto continuo rimaste attive dopo l'aggiornamento.
+        stopService(new Intent(this, WakeWordService.class));
         getWindow().setStatusBarColor(Color.rgb(8,19,41));
         getWindow().setNavigationBarColor(Color.rgb(8,19,41));
         textToSpeech = new TextToSpeech(this, status -> {
