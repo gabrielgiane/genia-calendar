@@ -170,14 +170,6 @@ public class MainActivity extends Activity {
             }
         });
         root.addView(webView, new FrameLayout.LayoutParams(-1,-1));
-        wakeButton = new Button(this);
-        wakeButton.setText("🎙 Impostazioni voce");
-        wakeButton.setTextSize(12);
-        wakeButton.setOnClickListener(v -> showSetupPanel(true));
-        FrameLayout.LayoutParams wp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-        wp.setMargins(0, 0, dp(16), dp(20));
-        root.addView(wakeButton, wp);
-
         LinearLayout loading = new LinearLayout(this);
         loading.setOrientation(LinearLayout.VERTICAL);
         loading.setGravity(Gravity.CENTER);
@@ -206,7 +198,7 @@ public class MainActivity extends Activity {
         progress.setMax(100);
         FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(-1, 4, Gravity.BOTTOM);
         root.addView(progress, pp);
-        buildVoiceSetupPanel(root);
+        // L'app si apre direttamente sul calendario: l'ascolto continuo non viene richiesto né avviato.
         setContentView(root);
         webView.setBackgroundColor(Color.rgb(8,19,41));
     }
@@ -603,9 +595,17 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == REQUEST_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
-            if (voiceOnOpen) { if (pageReady) startVoiceFromPage(); }
-            else { ensureWakeWordPermissionAndStart(); if (wakeStatus != null) wakeStatus.setText("Permesso microfono concesso. Avvio dell’ascolto…"); }
+        if (requestCode == REQUEST_AUDIO) {
+            boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            if (voiceOnOpen) {
+                if (granted && pageReady) startVoiceFromPage();
+            } else if (webView != null) {
+                webView.evaluateJavascript(
+                        granted
+                                ? "if(window.geniaNativeVoicePermissionGranted)window.geniaNativeVoicePermissionGranted();"
+                                : "if(window.geniaNativeVoicePermissionDenied)window.geniaNativeVoicePermissionDenied();",
+                        null);
+            }
         } else if (requestCode == REQUEST_APP_NOTIFICATIONS) {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
             if (webView != null) webView.evaluateJavascript("if(window.geniaNativeNotificationPermission)window.geniaNativeNotificationPermission(" + granted + ");", null);
