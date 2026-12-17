@@ -42,7 +42,7 @@ jobs:
           curl -L --fail --retry 3 https://alphacephei.com/vosk/models/vosk-model-small-it-0.22.zip -o /tmp/vosk-model-it.zip
           unzip -q /tmp/vosk-model-it.zip -d /tmp/vosk-model-it
           mv /tmp/vosk-model-it/vosk-model-small-it-0.22 android-widget/app/src/main/assets/model-it
-          printf '%s\\n' 'genia-vosk-small-it-0.22' > android-widget/app/src/main/assets/model-it/uuid
+          printf '%s\n' 'genia-vosk-small-it-0.22' > android-widget/app/src/main/assets/model-it/uuid
           test "$(cat android-widget/app/src/main/assets/model-it/uuid)" = 'genia-vosk-small-it-0.22'
           test -f android-widget/app/src/main/assets/model-it/conf/model.conf
       - name: Configure permanent Android signing key
