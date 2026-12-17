@@ -1,6 +1,14 @@
 name: Build and publish Giemia Android
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android-widget/**'
+      - '.github/workflows/build-genia-widget.yml'
+      - 'index.html'
+      - 'app.js'
+      - 'scripts/validate_genia.py'
   push:
     branches: [main]
     paths:
@@ -29,12 +37,13 @@ jobs:
           gradle-version: '8.11.1'
       - name: Download Italian Vosk model
         run: |
+          set -euo pipefail
           mkdir -p android-widget/app/src/main/assets
           curl -L --fail --retry 3 https://alphacephei.com/vosk/models/vosk-model-small-it-0.22.zip -o /tmp/vosk-model-it.zip
           unzip -q /tmp/vosk-model-it.zip -d /tmp/vosk-model-it
           mv /tmp/vosk-model-it/vosk-model-small-it-0.22 android-widget/app/src/main/assets/model-it
           printf '%s\n' 'genia-vosk-small-it-0.22' > android-widget/app/src/main/assets/model-it/uuid
-          test -f android-widget/app/src/main/assets/model-it/uuid
+          test "$(cat android-widget/app/src/main/assets/model-it/uuid)" = 'genia-vosk-small-it-0.22'
           test -f android-widget/app/src/main/assets/model-it/conf/model.conf
       - name: Configure permanent Android signing key
         run: |
@@ -47,7 +56,7 @@ jobs:
             echo "Firma permanente configurata."
           else
             echo "GENIA_SIGNING_MODE=debug" >> "$GITHUB_ENV"
-            echo "::warning::Firma definitiva non configurata: questo APK NON è adatto ad aggiornare in sicurezza le versioni firmate con una chiave diversa."
+            echo "::warning::Firma definitiva non configurata: questo APK NON è adatto ad aggiornare installazioni firmate con una chiave diversa."
           fi
       - name: Build Android APK
         run: |
@@ -67,7 +76,7 @@ jobs:
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
           "$BUILD_TOOLS/aapt" dump badging "$APK" | tee /tmp/genia-badging.txt
-          grep -q "package: name='it.genia.widget' versionCode='9' versionName='2.4.1'" /tmp/genia-badging.txt
+          grep -q "package: name='it.genia.widget' versionCode='10' versionName='2.4.2'" /tmp/genia-badging.txt
           grep -q "application-label:'Giemia'" /tmp/genia-badging.txt
           grep -q 'android:roundIcon="@drawable/genia_logo"' android-widget/app/src/main/AndroidManifest.xml
           test -s android-widget/app/src/main/res/drawable-nodpi/genia_logo.jpg
@@ -84,13 +93,13 @@ jobs:
           path: genia-calendar-android.apk
           if-no-files-found: error
       - name: Publish APK download
-        if: env.GENIA_SIGNING_MODE == 'release'
+        if: env.GENIA_SIGNING_MODE == 'release' && github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: genia-android-latest
-          name: Genia AI - applicazione Android integrata
+          name: Giemia - applicazione Android integrata
           body: |
-            Genia AI Android 2.4.0.
+            Giemia Android 2.4.2.
             Firma: ${{ env.GENIA_SIGNING_MODE }}.
             Se la firma è debug, non usare per aggiornare installazioni firmate con una chiave diversa.
           files: genia-calendar-android.apk
