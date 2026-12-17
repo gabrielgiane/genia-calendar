@@ -565,8 +565,7 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
       <button class="home-tile" type="button" data-genia-section="calendar"><span class="tile-icon">▦</span><strong>Calendario</strong><small>Appuntamenti e impegni</small><span class="tile-arrow">Apri →</span></button>
       <button class="home-tile" type="button" data-genia-section="birthdays"><span class="tile-icon">🎂</span><strong>Compleanni</strong><small>Rubrica e promemoria</small><span class="tile-arrow">Apri →</span></button>
       <button class="home-tile" type="button" data-genia-section="workshifts"><span class="tile-icon">◷</span><strong>Turni di lavoro</strong><small>Settimana, archivio e ore lavorate</small><span class="tile-arrow">Apri →</span></button>
-      <div class="home-tile upcoming"><span class="tile-icon">€</span><strong>Gestione finanze</strong><small>Entrate, uscite e bilanci</small><span class="tile-status">In arrivo</span></div>
-      <div class="home-tile upcoming"><span class="tile-icon">▤</span><strong>Carte fedeltà</strong><small>Le tue tessere sempre con te</small><span class="tile-status">In arrivo</span></div>
+      <button class="home-tile" type="button" data-genia-section="cycle"><span class="tile-icon">♡</span><strong>Ciclo mestruale</strong><small>Profili, storico e previsioni indicative</small><span class="tile-arrow">Apri →</span></button>
       <div class="home-tile upcoming"><span class="tile-icon">◷</span><strong>Scadenze</strong><small>Pagamenti, rinnovi e avvisi</small><span class="tile-status">In arrivo</span></div>
     </div>
   </section>
@@ -587,6 +586,35 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
       <div id="workMonthList" class="empty">Nessun turno registrato nel mese selezionato.</div>
     </div>
     <p class="notice">Il conteggio considera i turni con orario di entrata e uscita; i riposi non aggiungono ore. I dati provengono dagli eventi presenti in Giemia.</p>
+  </section>
+  <section id="cycleWorkspace" class="feature-workspace" hidden>
+    <div class="workspace-head"><button class="secondary" type="button" id="backHomeCycle">← Home</button><div><h2>Ciclo mestruale</h2><p>Gestisci più profili e registra l'inizio delle mestruazioni.</p></div></div>
+    <div class="subpanel">
+      <h3>Profili</h3>
+      <form id="cycleProfileForm" class="formgrid">
+        <div class="wide"><label for="cycleProfileName">Nome della persona</label><input id="cycleProfileName" maxlength="80" placeholder="Es. Maria" required></div>
+        <div class="wide"><button type="submit">＋ Aggiungi profilo</button></div>
+      </form>
+      <div class="formgrid" style="margin-top:12px">
+        <div class="wide"><label for="cycleProfileSelect">Profilo selezionato</label><select id="cycleProfileSelect"><option value="">Crea prima un profilo</option></select></div>
+      </div>
+    </div>
+    <div class="subpanel" style="margin-top:14px">
+      <h3>Registra un ciclo</h3>
+      <form id="cyclePeriodForm">
+        <div class="formgrid">
+          <div><label for="cycleStartDate">Primo giorno delle mestruazioni</label><input id="cycleStartDate" type="date" required></div>
+          <div><label for="cycleDuration">Durata (giorni)</label><input id="cycleDuration" type="number" min="1" max="10" value="5" required></div>
+        </div>
+        <button type="submit" id="cycleSavePeriod" style="width:100%;margin-top:12px">Registra inizio ciclo</button>
+      </form>
+      <div id="cyclePrediction" class="empty" style="margin-top:14px">Seleziona o crea un profilo per vedere lo storico e le stime.</div>
+    </div>
+    <div class="subpanel" style="margin-top:14px">
+      <h3>Storico</h3>
+      <div id="cycleHistory" class="empty">Nessun ciclo registrato.</div>
+    </div>
+    <p class="notice">I dati del ciclo restano salvati solo su questo dispositivo: non vengono inviati a Google Calendar né sincronizzati online. Le previsioni di ovulazione e fertilità sono stime indicative e non sono un metodo contraccettivo.</p>
   </section>
   <section id="calendarWorkspace" class="feature-workspace" hidden>
     <div class="workspace-head"><button class="secondary" type="button" id="backHomeCalendar">← Home</button><div><h2>Calendario</h2><p>Appuntamenti, impegni e sincronizzazione.</p></div></div>
