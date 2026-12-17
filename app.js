@@ -1227,6 +1227,17 @@ window.geniaOpenNativeEvent=function(eventId){
 window.geniaNativeVoiceStatus=function(message){
  const status=$('geniaAIStatus');if(status)status.textContent=String(message||'');
 };
+window.geniaNativeVoicePermissionGranted=function(){
+ if(geniaAIVoiceConversation&&geniaAIVoiceEnabled){
+  const status=$('geniaAIStatus');if(status)status.textContent='Permesso microfono attivo. Ti ascolto…';
+  setTimeout(()=>startGeniaAIListening(),250);
+ }
+};
+window.geniaNativeVoicePermissionDenied=function(){
+ geniaAIVoiceConversation=false;
+ const button=$('geniaAIMic');if(button){button.classList.remove('recording');button.textContent='〰'}
+ const status=$('geniaAIStatus');if(status)status.textContent='Per parlare con Giemia devi autorizzare il microfono nelle impostazioni Android.';
+};
 window.geniaNativeVoiceInput=function(text){
  if(!geniaAIVoiceConversation)return;
  const input=$('geniaAIInput'),button=$('geniaAIMic'),status=$('geniaAIStatus');
@@ -1241,12 +1252,17 @@ window.geniaNativeVoiceError=function(error){
  const status=$('geniaAIStatus'),button=$('geniaAIMic');
  if(button){button.classList.remove('recording');button.textContent='〰'}
  if(error===6||error===7||error==='empty'){
+  if(status)status.textContent='Non ho rilevato parole. Riprovo: parla dopo il segnale di ascolto.';
+  if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)setTimeout(()=>startGeniaAIListening(),900);
+ }else if(error===9||error==='not-allowed'||error==='service-not-allowed'){
   geniaAIVoiceConversation=false;stopGeniaAIListening();releaseGeniaAIWakeLock();
-  if(status)status.textContent='Conversazione terminata per inattività. Giemia torna in ascolto.';
-  if(window.GeniaNative)window.GeniaNative.startWakeWord();
+  if(status)status.textContent='Il microfono non è autorizzato. Consenti a Giemia l’accesso al microfono nelle impostazioni Android.';
+ }else if(error==='unavailable'){
+  geniaAIVoiceConversation=false;stopGeniaAIListening();releaseGeniaAIWakeLock();
+  if(status)status.textContent='Il servizio di riconoscimento vocale non è disponibile sul telefono. Verifica che il servizio Google per la dettatura sia attivo.';
  }else{
-  if(status)status.textContent='Non riesco a riconoscere la voce. Premi il microfono e riprova.';
-  if(geniaAIVoiceConversation)startGeniaAIListening();
+  if(status)status.textContent='Il riconoscimento vocale ha avuto un problema. Riprovo ad ascoltare…';
+  if(geniaAIVoiceConversation&&geniaAIVoiceEnabled)setTimeout(()=>startGeniaAIListening(),1200);
  }
 };
 function speakGeniaAIReply(text){
@@ -1255,7 +1271,7 @@ function speakGeniaAIReply(text){
   return;
  }
  stopGeniaAIListening();stopGeniaAIVoice();
- const spoken=removeGeniaSpeechEmoji(String(text||'').replace(/Giemia/gi,'Giè-mia'));
+ const spoken=removeGeniaSpeechEmoji(String(text||'').replace(/\bGiemia\b/gi,'Giè-mia'));
  if(!spoken){if(geniaAIVoiceConversation)startGeniaAIListening();return}
  if(window.GeniaNative){
   acquireGeniaAIWakeLock();
