@@ -1632,7 +1632,7 @@ function renderCycleWorkspace(){
   const profile=cycleProfiles.find(p=>p.id===activeCycleProfileId);if(!profile)return;
   const startDate=document.getElementById('cycleStartDate')?.value;
   const durationDays=Number(document.getElementById('cycleDuration')?.value||5);
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(startDate||'')||!Number.isInteger(durationDays)||durationDays<1||durationDays>10)return;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(startDate||'')||!Number.isInteger(durationDays)||durationDays<1||durationDays>10)return;
   if(profile.periods.some(p=>p.startDate===startDate)){alert('Questo inizio ciclo è già stato registrato per il profilo selezionato.');return}
   profile.periods.push({startDate,durationDays});profile.periods.sort((a,b)=>a.startDate.localeCompare(b.startDate));saveCycleProfiles();renderCycleWorkspace();
  });
