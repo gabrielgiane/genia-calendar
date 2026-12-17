@@ -1565,6 +1565,80 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
  });
 })();
 
+// Registro locale dei cicli: profili separati, senza invio al cloud o a Google Calendar.
+const cycleStorageKey='giemia_cycle_profiles_v1';
+let cycleProfiles=[];
+try{const stored=JSON.parse(localStorage.getItem(cycleStorageKey)||'[]');if(Array.isArray(stored))cycleProfiles=stored.filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&Array.isArray(p.periods));}catch(err){console.warn('Giemia: archivio ciclo non leggibile',err)}
+let activeCycleProfileId='';
+function saveCycleProfiles(){try{localStorage.setItem(cycleStorageKey,JSON.stringify(cycleProfiles))}catch(err){console.warn('Giemia: impossibile salvare i profili ciclo',err)}}
+function cycleDate(value){return new Date(String(value)+'T12:00:00')}
+function cycleDateText(value){return cycleDate(value).toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'})}
+function cycleShiftDate(value,days){const d=cycleDate(value);d.setDate(d.getDate()+days);return iso(d)}
+function cycleAverage(values,fallback){return values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length):fallback}
+function renderCycleWorkspace(){
+ const select=document.getElementById('cycleProfileSelect'),prediction=document.getElementById('cyclePrediction'),history=document.getElementById('cycleHistory'),saveButton=document.getElementById('cycleSavePeriod');
+ if(!select||!prediction||!history)return;
+ select.innerHTML=cycleProfiles.length?cycleProfiles.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join(''):'<option value="">Crea prima un profilo</option>';
+ if(!cycleProfiles.some(p=>p.id===activeCycleProfileId))activeCycleProfileId=cycleProfiles[0]?.id||'';
+ select.value=activeCycleProfileId;
+ const profile=cycleProfiles.find(p=>p.id===activeCycleProfileId);
+ const dateInput=document.getElementById('cycleStartDate');
+ if(dateInput&&!dateInput.value)dateInput.value=iso(new Date());
+ if(saveButton)saveButton.disabled=!profile;
+ if(!profile){
+  prediction.textContent='Crea un profilo per iniziare. Puoi gestire più persone, mantenendo separati i rispettivi cicli.';
+  history.innerHTML='<div class="empty">Nessun profilo creato.</div>';
+  return;
+ }
+ const periods=profile.periods.slice().sort((a,b)=>a.startDate.localeCompare(b.startDate));
+ const gaps=[];
+ for(let i=1;i<periods.length;i++){
+  const days=Math.round((cycleDate(periods[i].startDate)-cycleDate(periods[i-1].startDate))/86400000);
+  if(days>=15&&days<=60)gaps.push(days);
+ }
+ const cycleLength=cycleAverage(gaps.slice(-6),28);
+ const periodLength=cycleAverage(periods.slice(-6).map(p=>Number(p.durationDays)||5),5);
+ const last=periods[periods.length-1];
+ if(last){
+  const next=cycleShiftDate(last.startDate,cycleLength);
+  const ovulation=cycleShiftDate(next,-14);
+  const fertileStart=cycleShiftDate(ovulation,-5),fertileEnd=cycleShiftDate(ovulation,1);
+  prediction.innerHTML='<div class="eventrow"><span><b>Ultimo inizio ciclo</b><span class="muted">'+cycleDateText(last.startDate)+'</span></span></div>'+
+   '<div class="eventrow"><span><b>Prossimo ciclo stimato</b><span class="muted">'+cycleDateText(next)+'</span></span></div>'+
+   '<div class="eventrow"><span><b>Ovulazione stimata</b><span class="muted">'+cycleDateText(ovulation)+'</span></span></div>'+
+   '<div class="eventrow"><span><b>Finestra fertile stimata</b><span class="muted">'+cycleDateText(fertileStart)+' – '+cycleDateText(fertileEnd)+'</span></span></div>'+
+   '<div class="notice">Media ciclo utilizzata: '+cycleLength+' giorni · Durata media mestruazioni: '+periodLength+' giorni. Con un solo ciclo registrato viene usata una stima standard di 28 giorni.</div>';
+ }else prediction.textContent='Registra il primo giorno delle mestruazioni per visualizzare le stime.';
+ history.innerHTML=periods.length?periods.slice().reverse().map(p=>'<div class="eventrow"><span><b>'+cycleDateText(p.startDate)+'</b><span class="muted">Durata registrata: '+(Number(p.durationDays)||5)+' giorni</span></span></div>').join(''):'<div class="empty">Nessun ciclo registrato.</div>';
+ const profileTools=document.getElementById('cycleProfileTools');
+ if(profileTools)profileTools.innerHTML='<button type="button" class="secondary" id="cycleDeleteProfile">Elimina profilo '+esc(profile.name)+'</button>';
+ document.getElementById('cycleDeleteProfile')?.addEventListener('click',()=>{
+  if(!confirm('Eliminare il profilo '+profile.name+' e tutto il suo storico?'))return;
+  cycleProfiles=cycleProfiles.filter(p=>p.id!==profile.id);activeCycleProfileId=cycleProfiles[0]?.id||'';saveCycleProfiles();renderCycleWorkspace();
+ });
+}
+(function(){
+ const profileForm=document.getElementById('cycleProfileForm'),periodForm=document.getElementById('cyclePeriodForm'),select=document.getElementById('cycleProfileSelect');
+ profileForm?.addEventListener('submit',event=>{
+  event.preventDefault();
+  const field=document.getElementById('cycleProfileName'),name=String(field?.value||'').trim();
+  if(!name)return;
+  const profile={id:'cycle-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),name,periods:[]};
+  cycleProfiles.push(profile);activeCycleProfileId=profile.id;saveCycleProfiles();profileForm.reset();renderCycleWorkspace();
+ });
+ select?.addEventListener('change',()=>{activeCycleProfileId=select.value;renderCycleWorkspace()});
+ periodForm?.addEventListener('submit',event=>{
+  event.preventDefault();
+  const profile=cycleProfiles.find(p=>p.id===activeCycleProfileId);if(!profile)return;
+  const startDate=document.getElementById('cycleStartDate')?.value;
+  const durationDays=Number(document.getElementById('cycleDuration')?.value||5);
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(startDate||'')||!Number.isInteger(durationDays)||durationDays<1||durationDays>10)return;
+  if(profile.periods.some(p=>p.startDate===startDate)){alert('Questo inizio ciclo è già stato registrato per il profilo selezionato.');return}
+  profile.periods.push({startDate,durationDays});profile.periods.sort((a,b)=>a.startDate.localeCompare(b.startDate));saveCycleProfiles();renderCycleWorkspace();
+ });
+ renderCycleWorkspace();
+})();
+
 // Navigazione della nuova schermata iniziale. I moduli esistenti vengono riutilizzati,
 // senza duplicare o azzerare i dati già salvati.
 (function(){
@@ -1572,6 +1646,7 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
  const calendar=document.getElementById('calendarWorkspace');
  const birthdays=document.getElementById('birthdaysWorkspace');
  const workShifts=document.getElementById('workShiftsWorkspace');
+ const cycle=document.getElementById('cycleWorkspace');
  const birthdayTools=document.querySelector('.birthday-tools');
  const birthdayHost=document.getElementById('birthdayWorkspaceContent');
  if(birthdayTools&&birthdayHost)birthdayHost.appendChild(birthdayTools);
@@ -1580,19 +1655,22 @@ document.getElementById('workMonthSelect')?.addEventListener('change',renderWork
   calendar.hidden=view!=='calendar';
   birthdays.hidden=view!=='birthdays';
   workShifts.hidden=view!=='workshifts';
+  if(cycle)cycle.hidden=view!=='cycle';
   if(view==='workshifts')renderWorkShiftWorkspace();
+  if(view==='cycle')renderCycleWorkspace();
   window.scrollTo({top:0,behavior:'smooth'});
  }
  document.querySelectorAll('[data-genia-section]').forEach(button=>{
   button.addEventListener('click',()=>{
    const section=button.getAttribute('data-genia-section');
-   show(section==='home'?'home':section==='calendar'?'calendar':section==='workshifts'?'workshifts':'birthdays');
+   show(['home','calendar','workshifts','birthdays','cycle'].includes(section)?section:'birthdays');
    if(typeof closeDrawer==='function')closeDrawer();
   });
  });
  document.getElementById('backHomeCalendar')?.addEventListener('click',()=>show('home'));
  document.getElementById('backHomeBirthdays')?.addEventListener('click',()=>show('home'));
  document.getElementById('backHomeWorkShifts')?.addEventListener('click',()=>show('home'));
+ document.getElementById('backHomeCycle')?.addEventListener('click',()=>show('home'));
 })();
 
 (function(){
