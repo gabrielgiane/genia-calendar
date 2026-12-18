@@ -1647,6 +1647,7 @@ function renderCycleWorkspace(){
  const birthdays=document.getElementById('birthdaysWorkspace');
  const workShifts=document.getElementById('workShiftsWorkspace');
  const cycle=document.getElementById('cycleWorkspace');
+ const deadlines=document.getElementById('deadlinesWorkspace');
  const birthdayTools=document.querySelector('.birthday-tools');
  const birthdayHost=document.getElementById('birthdayWorkspaceContent');
  if(birthdayTools&&birthdayHost)birthdayHost.appendChild(birthdayTools);
@@ -1656,6 +1657,8 @@ function renderCycleWorkspace(){
   birthdays.hidden=view!=='birthdays';
   workShifts.hidden=view!=='workshifts';
   if(cycle)cycle.hidden=view!=='cycle';
+  if(deadlines)deadlines.hidden=view!=='deadlines';
+  if(view==='deadlines')renderDeadlinesWorkspace();
   if(view==='workshifts')renderWorkShiftWorkspace();
   if(view==='cycle')renderCycleWorkspace();
   window.scrollTo({top:0,behavior:'smooth'});
@@ -1663,7 +1666,7 @@ function renderCycleWorkspace(){
  document.querySelectorAll('[data-genia-section]').forEach(button=>{
   button.addEventListener('click',()=>{
    const section=button.getAttribute('data-genia-section');
-   show(['home','calendar','workshifts','birthdays','cycle'].includes(section)?section:'birthdays');
+   show(['home','calendar','workshifts','birthdays','cycle','deadlines'].includes(section)?section:'birthdays');
    if(typeof closeDrawer==='function')closeDrawer();
   });
  });
@@ -1671,6 +1674,7 @@ function renderCycleWorkspace(){
  document.getElementById('backHomeBirthdays')?.addEventListener('click',()=>show('home'));
  document.getElementById('backHomeWorkShifts')?.addEventListener('click',()=>show('home'));
  document.getElementById('backHomeCycle')?.addEventListener('click',()=>show('home'));
+ document.getElementById('backHomeDeadlines')?.addEventListener('click',()=>show('home'));
 })();
 
 (function(){
@@ -1681,7 +1685,7 @@ function renderCycleWorkspace(){
  const accountId=()=>currentUser?.id||'offline';
  const allowedKeys=()=>{
   const suffix=accountId();
-  return ['genia_calendars','genia_events','genia_calendar_notification_settings','genia_ai_voice_enabled',
+  return ['genia_calendars','genia_events','genia_calendar_notification_settings','genia_ai_voice_enabled','giemia_deadlines_v1',
    birthdayStorageKey(),'genia_ai_chat_'+suffix,'genia_ai_conversations_'+suffix,'genia_ai_active_'+suffix];
  };
  if(exportButton)exportButton.addEventListener('click',()=>{
@@ -1726,3 +1730,92 @@ function renderCycleWorkspace(){
  });
 })();
 
+
+
+/* Gestione locale delle scadenze: nessuna scrittura su Google Calendar. */
+const DEADLINES_STORAGE_KEY='giemia_deadlines_v1';
+let deadlines=readLocal(DEADLINES_STORAGE_KEY,[]);
+if(!Array.isArray(deadlines))deadlines=[];
+let editingDeadlineId=null;
+function saveDeadlines(){localStorage.setItem(DEADLINES_STORAGE_KEY,JSON.stringify(deadlines))}
+function deadlineDate(value){return new Date(String(value)+'T12:00:00')}
+function deadlineDateLabel(value){return deadlineDate(value).toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'long',year:'numeric'})}
+function deadlineToday(){return iso(new Date())}
+function deadlineNextDate(value,repeat){
+ const d=deadlineDate(value);
+ if(repeat==='monthly')d.setMonth(d.getMonth()+1);
+ else if(repeat==='yearly')d.setFullYear(d.getFullYear()+1);
+ return iso(d);
+}
+function deadlineReminderLabel(value){return ({none:'Nessun promemoria','1d':'1 giorno prima','3d':'3 giorni prima','7d':'1 settimana prima','14d':'2 settimane prima'})[value]||'Nessun promemoria'}
+function renderDeadlinesWorkspace(){
+ const groups={pending:document.getElementById('deadlinesPending'),overdue:document.getElementById('deadlinesOverdue'),completed:document.getElementById('deadlinesCompleted')};
+ if(!groups.pending||!groups.overdue||!groups.completed)return;
+ const today=deadlineToday();
+ const sorted=deadlines.slice().sort((a,b)=>(a.dueDate+(a.dueTime||'')).localeCompare(b.dueDate+(b.dueTime||'')));
+ const buckets={pending:[],overdue:[],completed:[]};
+ sorted.forEach(item=>{if(item.completed)buckets.completed.push(item);else if(item.dueDate<today)buckets.overdue.push(item);else buckets.pending.push(item)});
+ const render=(items,empty,kind)=>items.length?items.map(item=>{
+  const late=kind==='overdue';
+  const dateText=deadlineDateLabel(item.dueDate)+(item.dueTime?' · '+item.dueTime:'');
+  const repeat=item.recurrence==='monthly'?' · Ogni mese':item.recurrence==='yearly'?' · Ogni anno':'';
+  return '<div class="deadline-row"><div class="deadline-main"><strong class="'+(kind==='completed'?'deadline-done':'')+(late?' deadline-overdue':'')+'">'+esc(item.title)+'</strong><div class="deadline-meta">'+esc(dateText)+repeat+' · Promemoria: '+esc(deadlineReminderLabel(item.reminder))+(item.description?'\n'+esc(item.description):'')+'</div></div><div class="deadline-actions">'+(kind!=='completed'?'<button type="button" class="secondary" data-deadline-action="complete" data-id="'+esc(item.id)+'">Completata</button>':'<button type="button" class="secondary" data-deadline-action="restore" data-id="'+esc(item.id)+'">Ripristina</button>')+'<button type="button" class="secondary" data-deadline-action="edit" data-id="'+esc(item.id)+'">Modifica</button><button type="button" class="secondary" data-deadline-action="delete" data-id="'+esc(item.id)+'">Elimina</button></div></div>';
+ }).join(''):'<div class="empty">'+empty+'</div>';
+ groups.pending.innerHTML=render(buckets.pending,'Nessuna scadenza da fare.','pending');
+ groups.overdue.innerHTML=render(buckets.overdue,'Nessuna scadenza scaduta.','overdue');
+ groups.completed.innerHTML=render(buckets.completed,'Nessuna scadenza completata.','completed');
+}
+function resetDeadlineForm(){
+ const form=document.getElementById('deadlineForm');if(!form)return;
+ form.reset();editingDeadlineId=null;
+ document.getElementById('deadlineFormTitle').textContent='Aggiungi una scadenza';
+ document.getElementById('deadlineSave').textContent='Salva scadenza';
+ document.getElementById('deadlineCancel').hidden=true;
+ const date=document.getElementById('deadlineDate');if(date)date.value=deadlineToday();
+}
+(function(){
+ const form=document.getElementById('deadlineForm');if(!form)return;
+ resetDeadlineForm();
+ form.addEventListener('submit',event=>{
+  event.preventDefault();
+  const title=String(document.getElementById('deadlineTitle').value||'').trim();
+  const dueDate=document.getElementById('deadlineDate').value;
+  if(!title||!/^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate))return;
+  const data={title,description:String(document.getElementById('deadlineDescription').value||'').trim(),dueDate,dueTime:document.getElementById('deadlineTime').value||'',reminder:document.getElementById('deadlineReminder').value,recurrence:document.getElementById('deadlineRecurrence').value};
+  if(editingDeadlineId){
+   const item=deadlines.find(x=>x.id===editingDeadlineId);if(item)Object.assign(item,data);
+  }else deadlines.push({id:'deadline-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),...data,completed:false,createdAt:new Date().toISOString()});
+  saveDeadlines();resetDeadlineForm();renderDeadlinesWorkspace();
+ });
+ document.getElementById('deadlineCancel').addEventListener('click',resetDeadlineForm);
+ document.querySelectorAll('#deadlinesWorkspace [data-deadline-action]').forEach(()=>{});
+ document.getElementById('deadlinesWorkspace').addEventListener('click',event=>{
+  const button=event.target.closest('[data-deadline-action]');if(!button)return;
+  const item=deadlines.find(x=>x.id===button.dataset.id);if(!item)return;
+  const action=button.dataset.deadlineAction;
+  if(action==='edit'){
+   editingDeadlineId=item.id;
+   document.getElementById('deadlineTitle').value=item.title;
+   document.getElementById('deadlineDescription').value=item.description||'';
+   document.getElementById('deadlineDate').value=item.dueDate;
+   document.getElementById('deadlineTime').value=item.dueTime||'';
+   document.getElementById('deadlineReminder').value=item.reminder||'none';
+   document.getElementById('deadlineRecurrence').value=item.recurrence||'none';
+   document.getElementById('deadlineFormTitle').textContent='Modifica scadenza';
+   document.getElementById('deadlineSave').textContent='Salva modifiche';
+   document.getElementById('deadlineCancel').hidden=false;
+   document.getElementById('deadlineTitle').focus();
+  }else if(action==='delete'){
+   if(!confirm('Eliminare la scadenza “'+item.title+'”?'))return;
+   deadlines=deadlines.filter(x=>x.id!==item.id);saveDeadlines();renderDeadlinesWorkspace();
+  }else if(action==='complete'){
+   item.completed=true;item.completedAt=new Date().toISOString();
+   if(item.recurrence&&item.recurrence!=='none'){
+    const nextDate=deadlineNextDate(item.dueDate,item.recurrence);
+    deadlines.push({id:'deadline-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),title:item.title,description:item.description||'',dueDate:nextDate,dueTime:item.dueTime||'',reminder:item.reminder||'none',recurrence:item.recurrence,completed:false,createdAt:new Date().toISOString()});
+   }
+   saveDeadlines();renderDeadlinesWorkspace();
+  }else if(action==='restore'){item.completed=false;delete item.completedAt;saveDeadlines();renderDeadlinesWorkspace()}
+ });
+ renderDeadlinesWorkspace();
+})();
