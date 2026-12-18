@@ -404,6 +404,11 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
 .home-quick-action:active{transform:scale(.98);filter:brightness(1.15)}
 .home-tile:focus-visible,.home-quick-action:focus-visible{outline:2px solid #8db4ff;outline-offset:3px}
 @media(max-width:560px){.home-quick-actions{grid-template-columns:1fr;gap:7px}.home-quick-action{justify-content:flex-start;min-height:46px;padding:9px 13px}}
+
+/* Modulo scadenze */
+.deadline-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.deadline-row:last-child{border-bottom:0}.deadline-main{min-width:0;flex:1}.deadline-main strong{display:block;overflow-wrap:anywhere}.deadline-meta{font-size:12px;color:var(--muted);margin-top:4px;white-space:pre-wrap}.deadline-actions{display:flex;gap:5px;flex:none;flex-wrap:wrap}.deadline-actions button{padding:7px 9px;min-height:36px;font-size:12px}
+.deadline-overdue{color:#ff9b9b}.deadline-done{text-decoration:line-through;opacity:.72}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -445,6 +450,7 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
     <button class="secondary addcal" type="button" data-genia-section="calendar">▦ Calendario</button>
     <button class="secondary addcal" type="button" data-genia-section="workshifts">◷ Turni di lavoro</button>
     <button class="secondary addcal" type="button" data-genia-section="birthdays">🎂 Compleanni</button>
+    <button class="secondary addcal" type="button" data-genia-section="deadlines">◷ Scadenze</button>
   </section>
   <div class="drawer-divider"></div>
   <h2>I tuoi calendari</h2>
@@ -566,7 +572,7 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
       <button class="home-tile" type="button" data-genia-section="birthdays"><span class="tile-icon">🎂</span><strong>Compleanni</strong><small>Rubrica e promemoria</small><span class="tile-arrow">Apri →</span></button>
       <button class="home-tile" type="button" data-genia-section="workshifts"><span class="tile-icon">◷</span><strong>Turni di lavoro</strong><small>Settimana, archivio e ore lavorate</small><span class="tile-arrow">Apri →</span></button>
       <button class="home-tile" type="button" data-genia-section="cycle"><span class="tile-icon">♡</span><strong>Ciclo mestruale</strong><small>Profili, storico e previsioni indicative</small><span class="tile-arrow">Apri →</span></button>
-      <div class="home-tile upcoming"><span class="tile-icon">◷</span><strong>Scadenze</strong><small>Pagamenti, rinnovi e avvisi</small><span class="tile-status">In arrivo</span></div>
+      <button class="home-tile" type="button" data-genia-section="deadlines"><span class="tile-icon">◷</span><strong>Scadenze</strong><small>Pagamenti, rinnovi e avvisi</small><span class="tile-arrow">Apri →</span></button>
     </div>
   </section>
   <section id="birthdaysWorkspace" class="feature-workspace" hidden>
@@ -615,6 +621,28 @@ html.genia-native-app .authbar > a[href*="genia-android-latest"]{display:none!im
       <div id="cycleHistory" class="empty">Nessun ciclo registrato.</div>
     </div>
     <p class="notice">I dati del ciclo restano salvati solo su questo dispositivo: non vengono inviati a Google Calendar né sincronizzati online. Le previsioni di ovulazione e fertilità sono stime indicative e non sono un metodo contraccettivo.</p>
+  </section>
+  <section id="deadlinesWorkspace" class="feature-workspace" hidden>
+    <div class="workspace-head"><button class="secondary" type="button" id="backHomeDeadlines">← Home</button><div><h2>Scadenze</h2><p>Pagamenti, rinnovi, documenti e promemoria.</p></div></div>
+    <div class="subpanel">
+      <h3 id="deadlineFormTitle">Aggiungi una scadenza</h3>
+      <form id="deadlineForm">
+        <label for="deadlineTitle">Titolo</label><input id="deadlineTitle" maxlength="120" required placeholder="Es. Assicurazione auto">
+        <label for="deadlineDescription">Descrizione (facoltativa)</label><textarea id="deadlineDescription" rows="2" maxlength="1000" placeholder="Note e dettagli"></textarea>
+        <div class="formgrid">
+          <div><label for="deadlineDate">Data</label><input id="deadlineDate" type="date" required></div>
+          <div><label for="deadlineTime">Ora (facoltativa)</label><input id="deadlineTime" type="time"></div>
+          <div><label for="deadlineReminder">Promemoria</label><select id="deadlineReminder"><option value="none">Nessuno</option><option value="1d">1 giorno prima</option><option value="3d">3 giorni prima</option><option value="7d">1 settimana prima</option><option value="14d">2 settimane prima</option></select></div>
+          <div><label for="deadlineRecurrence">Ripetizione</label><select id="deadlineRecurrence"><option value="none">Non si ripete</option><option value="monthly">Ogni mese</option><option value="yearly">Ogni anno</option></select></div>
+        </div>
+        <div class="form-actions"><button type="submit" id="deadlineSave">Salva scadenza</button><button type="button" class="secondary" id="deadlineCancel" hidden>Annulla modifica</button></div>
+        <p class="notice">Il promemoria viene salvato insieme alla scadenza. Le notifiche automatiche sul telefono non sono ancora attive per questo modulo.</p>
+      </form>
+    </div>
+    <div class="subpanel" style="margin-top:14px"><h3>Da fare</h3><div id="deadlinesPending" class="empty">Nessuna scadenza da fare.</div></div>
+    <div class="subpanel" style="margin-top:14px"><h3>Scadute</h3><div id="deadlinesOverdue" class="empty">Nessuna scadenza scaduta.</div></div>
+    <div class="subpanel" style="margin-top:14px"><h3>Completate</h3><div id="deadlinesCompleted" class="empty">Nessuna scadenza completata.</div></div>
+    <p class="notice">Le scadenze sono salvate su questo dispositivo e non vengono inviate a Google Calendar.</p>
   </section>
   <section id="calendarWorkspace" class="feature-workspace" hidden>
     <div class="workspace-head"><button class="secondary" type="button" id="backHomeCalendar">← Home</button><div><h2>Calendario</h2><p>Appuntamenti, impegni e sincronizzazione.</p></div></div>
