@@ -1720,6 +1720,7 @@ function renderCycleWorkspace(){
    if(data[birthdayKey]!==undefined&&(!Array.isArray(data[birthdayKey])||data[birthdayKey].some(person=>!person||typeof person!=='object')))throw new Error('Rubrica compleanni non valida: nessun dato è stato modificato.');
    if(data.genia_calendar_notification_settings!==undefined&&(!data.genia_calendar_notification_settings||typeof data.genia_calendar_notification_settings!=='object'||Array.isArray(data.genia_calendar_notification_settings)))throw new Error('Preferenze notifiche non valide: nessun dato è stato modificato.');
    if(data.genia_ai_voice_enabled!==undefined&&typeof data.genia_ai_voice_enabled!=='boolean')throw new Error('Preferenza vocale non valida: nessun dato è stato modificato.');
+   if(data.giemia_deadlines_v1!==undefined&&(!Array.isArray(data.giemia_deadlines_v1)||data.giemia_deadlines_v1.some(item=>!item||typeof item.id!=='string'||typeof item.title!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(item.dueDate||''))))throw new Error('Elenco scadenze non valido: nessun dato è stato modificato.');
    if(!Object.keys(data).length)throw new Error('Il backup è vuoto.');
    if(!confirm('Vuoi ripristinare questa copia? I dati locali presenti nel file verranno sostituiti. Se necessario, esporta prima una copia dello stato attuale.')){setStatus('Ripristino annullato. I dati non sono stati modificati.');return}
    keys.forEach(key=>{if(Object.prototype.hasOwnProperty.call(data,key))localStorage.setItem(key,JSON.stringify(data[key]))});
@@ -1742,10 +1743,18 @@ function deadlineDate(value){return new Date(String(value)+'T12:00:00')}
 function deadlineDateLabel(value){return deadlineDate(value).toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'long',year:'numeric'})}
 function deadlineToday(){return iso(new Date())}
 function deadlineNextDate(value,repeat){
- const d=deadlineDate(value);
- if(repeat==='monthly')d.setMonth(d.getMonth()+1);
- else if(repeat==='yearly')d.setFullYear(d.getFullYear()+1);
- return iso(d);
+ const source=deadlineDate(value),day=source.getDate();
+ if(repeat==='monthly'){
+  const target=new Date(source.getFullYear(),source.getMonth()+1,1);
+  target.setDate(Math.min(day,new Date(target.getFullYear(),target.getMonth()+1,0).getDate()));
+  return iso(target);
+ }
+ if(repeat==='yearly'){
+  const target=new Date(source.getFullYear()+1,source.getMonth(),1);
+  target.setDate(Math.min(day,new Date(target.getFullYear(),target.getMonth()+1,0).getDate()));
+  return iso(target);
+ }
+ return value;
 }
 function deadlineReminderLabel(value){return ({none:'Nessun promemoria','1d':'1 giorno prima','3d':'3 giorni prima','7d':'1 settimana prima','14d':'2 settimane prima'})[value]||'Nessun promemoria'}
 function renderDeadlinesWorkspace(){
@@ -1780,7 +1789,7 @@ function resetDeadlineForm(){
   event.preventDefault();
   const title=String(document.getElementById('deadlineTitle').value||'').trim();
   const dueDate=document.getElementById('deadlineDate').value;
-  if(!title||!/^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate))return;
+  if(!title||!/^\d{4}-\d{2}-\d{2}$/.test(dueDate))return;
   const data={title,description:String(document.getElementById('deadlineDescription').value||'').trim(),dueDate,dueTime:document.getElementById('deadlineTime').value||'',reminder:document.getElementById('deadlineReminder').value,recurrence:document.getElementById('deadlineRecurrence').value};
   if(editingDeadlineId){
    const item=deadlines.find(x=>x.id===editingDeadlineId);if(item)Object.assign(item,data);
@@ -1788,7 +1797,6 @@ function resetDeadlineForm(){
   saveDeadlines();resetDeadlineForm();renderDeadlinesWorkspace();
  });
  document.getElementById('deadlineCancel').addEventListener('click',resetDeadlineForm);
- document.querySelectorAll('#deadlinesWorkspace [data-deadline-action]').forEach(()=>{});
  document.getElementById('deadlinesWorkspace').addEventListener('click',event=>{
   const button=event.target.closest('[data-deadline-action]');if(!button)return;
   const item=deadlines.find(x=>x.id===button.dataset.id);if(!item)return;
