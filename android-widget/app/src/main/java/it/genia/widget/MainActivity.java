@@ -610,6 +610,7 @@ public class MainActivity extends Activity {
             }
         } else if (requestCode == REQUEST_APP_NOTIFICATIONS) {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted) requestExactAlarmPermission();
             if (webView != null) webView.evaluateJavascript("if(window.geniaNativeNotificationPermission)window.geniaNativeNotificationPermission(" + granted + ");", null);
         } else if (requestCode == REQUEST_NOTIFICATIONS) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED
@@ -619,6 +620,17 @@ public class MainActivity extends Activity {
                 if (wakeStatus != null) wakeStatus.setText("Android non ha autorizzato le notifiche. Apri le impostazioni di Giemia, attiva le notifiche e poi riprova.");
                 openGeniaNotificationSettings();
             }
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        // Riattiva gli allarmi dopo il ritorno dalle impostazioni delle sveglie esatte
+        // e riallinea il riepilogo anche dopo che Android ha sospeso l'attività.
+        NativeReminderScheduler.rescheduleAfterBoot(this);
+        if (webView != null && pageReady
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            webView.evaluateJavascript("if(window.geniaNativeNotificationPermission)window.geniaNativeNotificationPermission(true);", null);
         }
     }
 
@@ -668,7 +680,12 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_APP_NOTIFICATIONS);
-                } else if (webView != null) {
+                    return;
+                }
+                // I riepiloghi delle 7 richiedono sveglie puntuali: senza questo accesso
+                // Android può rinviare gli allarmi durante il risparmio energetico.
+                requestExactAlarmPermission();
+                if (webView != null) {
                     webView.evaluateJavascript("if(window.geniaNativeNotificationPermission)window.geniaNativeNotificationPermission(true);", null);
                 }
             });
