@@ -552,7 +552,16 @@ function syncNativeReminders(){
   id:String(b.cloudId||b.id),name:[b.first_name,b.last_name].filter(Boolean).join(' '),birthDate:String(b.birth_date).slice(0,10)
  })): [];
  const summary={enabled:!!notificationPreferences.daily_summary_enabled,time:String(notificationPreferences.daily_summary_time||'08:00').slice(0,5),days:Array.isArray(notificationPreferences.daily_summary_days)?notificationPreferences.daily_summary_days.map(Number):[1,2,3,4,5,6,7]};
- try{window.GeniaNative.syncLocalReminders(JSON.stringify({events:nativeEvents,birthdays:nativeBirthdays,summary}));}
+ let nativeDeadlines=[];
+ try{
+  const stored=JSON.parse(localStorage.getItem('giemia_deadlines_v1')||'[]');
+  if(Array.isArray(stored))nativeDeadlines=stored.filter(d=>d&&!d.completed&&d.id&&d.title&&/^\d{4}-\d{2}-\d{2}$/.test(d.dueDate||'')).map(d=>({
+   id:String(d.id),title:String(d.title),
+   dueAt:new Date(d.dueDate+'T'+(d.dueTime||'09:00')+':00').getTime(),
+   reminderDays:({'1d':1,'3d':3,'7d':7,'14d':14})[d.reminder]||0
+  })).filter(d=>Number.isFinite(d.dueAt));
+ }catch(err){nativeDeadlines=[];}
+ try{window.GeniaNative.syncLocalReminders(JSON.stringify({events:nativeEvents,birthdays:nativeBirthdays,deadlines:nativeDeadlines,summary}));}
  catch(err){console.warn('Giemia: sincronizzazione promemoria Android',err);}
 }
 function save(eventIds=null){
@@ -1746,7 +1755,7 @@ const DEADLINES_STORAGE_KEY='giemia_deadlines_v1';
 let deadlines=readLocal(DEADLINES_STORAGE_KEY,[]);
 if(!Array.isArray(deadlines))deadlines=[];
 let editingDeadlineId=null;
-function saveDeadlines(){localStorage.setItem(DEADLINES_STORAGE_KEY,JSON.stringify(deadlines))}
+function saveDeadlines(){localStorage.setItem(DEADLINES_STORAGE_KEY,JSON.stringify(deadlines));if(typeof syncNativeReminders==='function')syncNativeReminders();if(typeof renderTodaySummary==='function')renderTodaySummary()}
 function deadlineDate(value){return new Date(String(value)+'T12:00:00')}
 function deadlineDateLabel(value){return deadlineDate(value).toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'long',year:'numeric'})}
 function deadlineToday(){return iso(new Date())}
@@ -1835,3 +1844,35 @@ function resetDeadlineForm(){
  });
  renderDeadlinesWorkspace();
 })();
+
+
+/* Riepilogo "Oggi" in Home + suggerimenti rapidi assistente AI */
+function renderTodaySummary(){
+ const host=document.getElementById('todaySummary');if(!host)return;
+ const today=iso(new Date());
+ const dateLabel=new Date().toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
+ const todays=(Array.isArray(events)?events:[]).filter(e=>e&&e.date===today)
+  .sort((a,b)=>String(a.time||'').localeCompare(String(b.time||'')));
+ const shift=todays.find(e=>/turno|riposo/i.test(String(e.title||'')));
+ const others=todays.filter(e=>e!==shift);
+ let dl=[];try{dl=JSON.parse(localStorage.getItem('giemia_deadlines_v1')||'[]')}catch(err){dl=[]}
+ const dueSoon=(Array.isArray(dl)?dl:[]).filter(d=>d&&!d.completed&&d.dueDate)
+  .sort((a,b)=>String(a.dueDate).localeCompare(String(b.dueDate)))
+  .filter(d=>{const diff=(new Date(d.dueDate+'T12:00:00')-new Date(today+'T12:00:00'))/86400000;return diff<=7});
+ const bdays=(Array.isArray(birthdays)?birthdays:[]).filter(b=>b&&b.birth_date&&String(b.birth_date).slice(5,10)===today.slice(5,10));
+ const rows=[];
+ rows.push('<div class="today-row"><span class="today-ico">◷</span><div><strong>'+esc(shift?shift.title:'Nessun turno oggi')+'</strong><small>'+esc(shift?(shift.time?shift.time+(shift.endTime?' – '+shift.endTime:''):'Tutto il giorno'):'Giornata libera dai turni')+'</small></div></div>');
+ if(others.length)rows.push('<div class="today-row"><span class="today-ico">▦</span><div><strong>'+esc(others[0].title)+'</strong><small>'+esc((others[0].time?others[0].time+' · ':'')+(others.length>1?'+'+(others.length-1)+' altri impegni oggi':'Impegno di oggi'))+'</small></div></div>');
+ if(dueSoon.length){const d=dueSoon[0];const overdue=d.dueDate<today;
+  rows.push('<div class="today-row'+(overdue?' today-late':'')+'"><span class="today-ico">⏳</span><div><strong>'+esc(d.title)+'</strong><small>'+esc(overdue?'Scaduta il '+d.dueDate.split('-').reverse().join('/'):(d.dueDate===today?'Scade oggi':'Scade il '+d.dueDate.split('-').reverse().join('/'))+(dueSoon.length>1?' · +'+(dueSoon.length-1)+' in settimana':''))+'</small></div></div>');}
+ if(bdays.length)rows.push('<div class="today-row"><span class="today-ico">🎂</span><div><strong>'+esc(bdays.map(b=>[b.first_name,b.last_name].filter(Boolean).join(' ')).join(', '))+'</strong><small>Compleanno oggi</small></div></div>');
+ if(rows.length===1&&!others.length)rows.push('<div class="today-row"><span class="today-ico">✦</span><div><strong>Niente in programma</strong><small>Chiedi a Giemia di aggiungere un impegno o una scadenza.</small></div></div>');
+ host.innerHTML='<div class="today-head"><h3>Oggi</h3><span>'+esc(dateLabel)+'</span></div>'+rows.join('');
+}
+document.addEventListener('DOMContentLoaded',()=>{renderTodaySummary();setInterval(renderTodaySummary,60000);
+ document.querySelectorAll('[data-ai-prompt]').forEach(chip=>chip.addEventListener('click',()=>{
+  const input=document.getElementById('geniaAIInput');if(!input)return;
+  input.value=chip.dataset.aiPrompt;input.focus();
+  if(typeof sendGeniaAIMessage==='function')sendGeniaAIMessage();
+ }));
+});

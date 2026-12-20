@@ -26,6 +26,17 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
             NativeReminderScheduler.rescheduleAfterBoot(context);
             return;
         }
+        if ("deadline".equals(kind)) {
+            String title = intent.getStringExtra("deadline_title");
+            int days = intent.getIntExtra("deadline_days", 0);
+            String body = days <= 0 ? "Scade oggi. Tocca per aprire Giemia."
+                    : days == 1 ? "Scade domani."
+                    : "Scade tra " + days + " giorni.";
+            show(context, "⏳ Scadenza: " + (title == null ? "Scadenza" : title), body,
+                    null, (title == null ? 0 : title.hashCode()) ^ (days * 7919));
+            NativeReminderScheduler.rescheduleAfterBoot(context);
+            return;
+        }
         if ("summary".equals(kind)) {
             show(context, "Il tuo riepilogo di oggi", dailySummary(context),
                     null, (int) (System.currentTimeMillis() / 60000L));
@@ -62,6 +73,18 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
                         : new SimpleDateFormat("HH:mm", Locale.ITALY).format(new Date(startsAt));
                 lines.add(time + " " + event.optString("title", "Appuntamento"));
             }
+            JSONArray deadlines = root.optJSONArray("deadlines");
+            if (deadlines != null) for (int i = 0; i < deadlines.length(); i++) {
+                JSONObject deadline = deadlines.optJSONObject(i);
+                if (deadline == null) continue;
+                long dueAt = deadline.optLong("dueAt", 0);
+                if (dueAt <= 0) continue;
+                Calendar dueDay = Calendar.getInstance();
+                dueDay.setTimeInMillis(dueAt);
+                if (dueDay.get(Calendar.YEAR) != today.get(Calendar.YEAR)
+                        || dueDay.get(Calendar.DAY_OF_YEAR) != today.get(Calendar.DAY_OF_YEAR)) continue;
+                lines.add("⏳ " + deadline.optString("title", "Scadenza"));
+            }
             if (lines.isEmpty()) return "Oggi non hai appuntamenti in calendario.";
             StringBuilder body = new StringBuilder("Oggi hai ").append(lines.size()).append(" impegni: ");
             for (int i = 0; i < Math.min(4, lines.size()); i++) {
@@ -71,22 +94,22 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
             if (lines.size() > 4) body.append(" · …");
             return body.toString();
         } catch (Exception error) {
-            return "Apri Genia per controllare gli appuntamenti di oggi.";
+            return "Apri Giemia per controllare gli appuntamenti di oggi.";
         }
     }
 
     public static void showTestNotification(Context context) {
-        show(context, "Genia AI · Notifica di prova",
-                "Perfetto! Le notifiche Android di Genia funzionano.", null, 4109);
+        show(context, "Giemia AI · Notifica di prova",
+                "Perfetto! Le notifiche Android di Giemia funzionano.", null, 4109);
     }
 
     private static void show(Context context, String title, String body, String eventId, int id) {
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Promemoria e avvisi Genia",
+            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Promemoria e avvisi Giemia",
                     NotificationManager.IMPORTANCE_HIGH);
-            channel.setDescription("Promemoria locali, compleanni e riepiloghi di Genia.");
+            channel.setDescription("Promemoria locali, scadenze, compleanni e riepiloghi di Giemia.");
             channel.enableVibration(true);
             manager.createNotificationChannel(channel);
         }
@@ -100,6 +123,8 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
         Notification notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle(title).setContentText(body).setAutoCancel(true)
                 .setContentIntent(pending).setCategory(Notification.CATEGORY_REMINDER)
+                .setStyle(new Notification.BigTextStyle().bigText(body))
+                .setColor(0xFF5B9CFF).setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setPriority(Notification.PRIORITY_HIGH).build();
         manager.notify(id, notification);
     }
