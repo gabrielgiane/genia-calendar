@@ -549,6 +549,70 @@ input::placeholder,textarea::placeholder{color:#7286ab}
 @media(prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important}
 }
+
+/* ============================================================
+   Giemia 2.4.5 — assistente futurista/minimal, menu, Oggi
+   ============================================================ */
+.genia-ai{position:relative;overflow:hidden;border-radius:24px;padding:16px;
+  background:radial-gradient(420px 200px at 15% -20%,#5b6cff44,transparent 60%),
+             radial-gradient(380px 200px at 100% 0%,#3fd6b533,transparent 55%),
+             linear-gradient(155deg,#182c52,#0e1a33 70%);
+  border:1px solid #3d5f9e;box-shadow:0 20px 48px #0007,inset 0 1px 0 #ffffff1f}
+.genia-ai-head{gap:12px}
+.genia-ai .spark{width:46px;height:46px;border-radius:50%;font-size:21px;color:#fff;
+  background:conic-gradient(from 210deg,#3d7bf0,#9a7bff,#3fd6b5,#3d7bf0);
+  box-shadow:0 0 0 3px #ffffff14,0 10px 26px #5b6cff77;animation:giemiaOrb 7s linear infinite}
+@keyframes giemiaOrb{to{filter:hue-rotate(28deg)}}
+.genia-ai-title{font-size:17px;letter-spacing:.3px}
+.genia-ai-sub{color:#a9c2ee}
+.genia-ai-log{height:215px;background:#08122699;border:1px solid #ffffff17;border-radius:18px;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.genia-ai-msg{border-radius:16px;font-size:14px}
+.genia-ai-msg.model{background:#ffffff0f;border:1px solid #ffffff1a}
+.genia-ai-msg.user{background:linear-gradient(135deg,#3d7bf0,#7a5cff);box-shadow:0 8px 20px #3d6df044}
+.genia-ai-chips{display:flex;gap:7px;flex-wrap:wrap;margin:11px 0 2px}
+.genia-ai-chips button{min-height:36px;padding:7px 12px;border-radius:999px;font-size:12px;font-weight:650;
+  background:#ffffff10;border:1px solid #ffffff26;color:#dceaff;box-shadow:none}
+.genia-ai-chips button:hover{background:#ffffff1d;border-color:#7fabff}
+.genia-ai-compose{margin-top:10px;padding:6px;border:1px solid #ffffff26;border-radius:999px;
+  background:#081226aa;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.genia-ai-compose input{background:transparent;border:0;box-shadow:none!important;padding-left:14px}
+.genia-ai-compose button{box-shadow:none}
+.genia-ai-status{padding-left:8px}
+.genia-ai-voice-controls button{border-radius:999px}
+
+/* Riepilogo Oggi */
+.today-card{margin:0 0 14px;padding:15px 16px;border-radius:20px;
+  background:linear-gradient(150deg,#1b2f57,#101d38 75%);border:1px solid #35527f;
+  box-shadow:0 16px 38px #0006,inset 0 1px 0 #ffffff14}
+.today-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:9px}
+.today-head h3{margin:0;font-size:17px;letter-spacing:.3px}
+.today-head span{color:var(--muted);font-size:12px;text-transform:capitalize;text-align:right}
+.today-row{display:flex;align-items:center;gap:11px;padding:8px 0;border-top:1px solid #ffffff12}
+.today-row:first-of-type{border-top:0}
+.today-ico{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:12px;
+  background:#ffffff10;border:1px solid #ffffff22;color:#bcd6ff;font-size:17px}
+.today-row strong{display:block;font-size:14px}
+.today-row small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
+.today-late strong{color:#ffa4a4}
+
+/* Menu laterale */
+.side-drawer{border-radius:0 24px 24px 0}
+.drawer-head h2{font-size:19px}
+.drawer-navigation{gap:7px}
+.drawer-navigation button{min-height:50px;border-radius:14px;font-size:14px;font-weight:650}
+.drawer-navigation button:hover{border-color:#5b83c4}
+.drawer-update h3{margin:0 0 8px;font-size:16px}
+.drawer-update-link{display:flex;align-items:center;justify-content:center;min-height:48px;
+  text-decoration:none;border-radius:14px;font-weight:700}
+@media(max-width:760px){
+  .genia-ai{padding:13px;border-radius:21px}
+  .genia-ai-log{height:195px}
+  .genia-ai-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+  .genia-ai-chips button{flex:none}
+  .today-card{padding:13px 14px}
+}
+@media(prefers-reduced-motion:reduce){.genia-ai .spark{animation:none}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -590,7 +654,8 @@ input::placeholder,textarea::placeholder{color:#7286ab}
     <button class="secondary addcal" type="button" data-genia-section="calendar">▦ Calendario</button>
     <button class="secondary addcal" type="button" data-genia-section="workshifts">◷ Turni di lavoro</button>
     <button class="secondary addcal" type="button" data-genia-section="birthdays">🎂 Compleanni</button>
-    <button class="secondary addcal" type="button" data-genia-section="deadlines">◷ Scadenze</button>
+    <button class="secondary addcal" type="button" data-genia-section="cycle">♡ Ciclo mestruale</button>
+    <button class="secondary addcal" type="button" data-genia-section="deadlines">⏳ Scadenze</button>
   </section>
   <div class="drawer-divider"></div>
   <h2>I tuoi calendari</h2>
@@ -668,7 +733,8 @@ input::placeholder,textarea::placeholder{color:#7286ab}
   </section>
   <div style="height:18px"></div>
 
-  <div class="notice">Giemia Calendar · La tua agenda personale.</div>
+  <div class="drawer-divider"></div>
+  <section class="drawer-update" aria-label="Aggiornamenti app"><h3>App</h3><p class="muted">Giemia 2.4.5 · La tua agenda personale.</p><a class="secondary addcal drawer-update-link" href="https://github.com/gabrielgiane/genia-calendar/releases/download/genia-android-latest/genia-calendar-android.apk">⬇ Scarica l’ultima versione Android</a></section>
 </aside>
 <div class="drawer-backdrop" id="drawerBackdrop"></div>
 <section class="mainpanel">
@@ -686,6 +752,12 @@ input::placeholder,textarea::placeholder{color:#7286ab}
     <div class="genia-ai-log" id="geniaAIChat" aria-live="polite">
       <div class="genia-ai-msg model">Ciao! Sono Giemia. Puoi scrivermi oppure premere il microfono per dettare un messaggio.</div>
     </div>
+    <div class="genia-ai-chips" aria-label="Suggerimenti rapidi">
+      <button type="button" data-ai-prompt="Cosa ho in programma oggi?">✦ Cosa ho oggi?</button>
+      <button type="button" data-ai-prompt="Quali turni ho questa settimana?">◷ Turni della settimana</button>
+      <button type="button" data-ai-prompt="Aggiungi una scadenza">⏳ Nuova scadenza</button>
+      <button type="button" data-ai-prompt="Chi compie gli anni questo mese?">🎂 Compleanni del mese</button>
+    </div>
     <div class="genia-ai-compose">
       <input id="geniaAIFile" type="file" accept=".jpg,.jpeg,.png,.pdf,.txt,.csv,.xlsx,.docx,image/jpeg,image/png,application/pdf,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
       <button id="geniaAIAttach" class="secondary" type="button" aria-label="Allega un file" title="Allega un file">📎</button>
@@ -702,6 +774,7 @@ input::placeholder,textarea::placeholder{color:#7286ab}
   </section>
   <section class="home-dashboard" id="homeDashboard" aria-label="Sezioni Giemia AI">
     <div class="home-welcome"><div><h2>Il tuo spazio personale</h2><p>Da qui puoi gestire tutto con Giemia.</p></div><span class="home-live">● Il tuo spazio Giemia</span></div>
+    <section class="today-card" id="todaySummary" aria-label="Riepilogo di oggi"></section>
     <div class="home-quick-actions" aria-label="Azioni rapide">
       <button type="button" class="home-quick-action" id="homeNewEvent"><span>＋</span><strong>Nuovo impegno</strong></button>
       <button type="button" class="home-quick-action" id="homeImportFile"><span>📎</span><strong>Importa turni o file</strong></button>
@@ -776,13 +849,13 @@ input::placeholder,textarea::placeholder{color:#7286ab}
           <div><label for="deadlineRecurrence">Ripetizione</label><select id="deadlineRecurrence"><option value="none">Non si ripete</option><option value="monthly">Ogni mese</option><option value="yearly">Ogni anno</option></select></div>
         </div>
         <div class="form-actions"><button type="submit" id="deadlineSave">Salva scadenza</button><button type="button" class="secondary" id="deadlineCancel" hidden>Annulla modifica</button></div>
-        <p class="notice">Il promemoria viene salvato insieme alla scadenza. Le notifiche automatiche sul telefono non sono ancora attive per questo modulo.</p>
+        <p class="notice">Nell’app Android riceverai una notifica il giorno della scadenza e, se lo scegli, anche in anticipo. Assicurati che le notifiche di Giemia siano attive.</p>
       </form>
     </div>
     <div class="subpanel" style="margin-top:14px"><h3>Da fare</h3><div id="deadlinesPending" class="empty">Nessuna scadenza da fare.</div></div>
     <div class="subpanel" style="margin-top:14px"><h3>Scadute</h3><div id="deadlinesOverdue" class="empty">Nessuna scadenza scaduta.</div></div>
     <div class="subpanel" style="margin-top:14px"><h3>Completate</h3><div id="deadlinesCompleted" class="empty">Nessuna scadenza completata.</div></div>
-    <p class="notice">Le scadenze sono salvate su questo dispositivo e non vengono inviate a Google Calendar.</p>
+    <p class="notice">Le scadenze sono salvate su questo dispositivo, non vengono inviate a Google Calendar e le notifiche arrivano dall’app Android.</p>
   </section>
   <section id="calendarWorkspace" class="feature-workspace" hidden>
     <div class="workspace-head"><button class="secondary" type="button" id="backHomeCalendar">← Home</button><div><h2>Calendario</h2><p>Appuntamenti, impegni e sincronizzazione.</p></div></div>

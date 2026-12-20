@@ -71,6 +71,39 @@ public final class NativeReminderScheduler {
                 scheduled.put(requestCode);
             }
 
+            JSONArray deadlines = root.optJSONArray("deadlines");
+            if (deadlines != null) for (int i = 0; i < deadlines.length(); i++) {
+                JSONObject deadline = deadlines.optJSONObject(i);
+                if (deadline == null) continue;
+                String id = deadline.optString("id", "");
+                long dueAt = deadline.optLong("dueAt", 0);
+                int reminderDays = deadline.optInt("reminderDays", 0);
+                if (id.isEmpty() || dueAt <= 0) continue;
+                // Avviso anticipato scelto dall'utente (se ancora futuro)
+                if (reminderDays > 0) {
+                    long triggerAt = dueAt - reminderDays * 86400000L;
+                    if (triggerAt > now) {
+                        int requestCode = ("deadline:" + id + ":pre").hashCode() & 0x7fffffff;
+                        Intent intent = new Intent(app, NativeReminderReceiver.class);
+                        intent.putExtra("kind", "deadline");
+                        intent.putExtra("deadline_title", deadline.optString("title", "Scadenza"));
+                        intent.putExtra("deadline_days", reminderDays);
+                        schedule(app, alarms, intent, requestCode, triggerAt);
+                        scheduled.put(requestCode);
+                    }
+                }
+                // Avviso il giorno della scadenza
+                if (dueAt > now) {
+                    int requestCode = ("deadline:" + id + ":due").hashCode() & 0x7fffffff;
+                    Intent intent = new Intent(app, NativeReminderReceiver.class);
+                    intent.putExtra("kind", "deadline");
+                    intent.putExtra("deadline_title", deadline.optString("title", "Scadenza"));
+                    intent.putExtra("deadline_days", 0);
+                    schedule(app, alarms, intent, requestCode, dueAt);
+                    scheduled.put(requestCode);
+                }
+            }
+
             JSONObject summary = root.optJSONObject("summary");
             if (summary != null && summary.optBoolean("enabled", false)) {
                 String time = summary.optString("time", "08:00");
