@@ -76,7 +76,7 @@ jobs:
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
           "$BUILD_TOOLS/aapt" dump badging "$APK" | tee /tmp/genia-badging.txt
-          grep -q "package: name='it.genia.widget' versionCode='11' versionName='2.4.3'" /tmp/genia-badging.txt
+          grep -q "package: name='it.genia.widget' versionCode='12' versionName='2.4.4'" /tmp/genia-badging.txt
           grep -q "application-label:'Giemia'" /tmp/genia-badging.txt
           grep -q 'android:roundIcon="@drawable/genia_logo"' android-widget/app/src/main/AndroidManifest.xml
           test -s android-widget/app/src/main/res/drawable-nodpi/genia_logo.jpg
@@ -99,7 +99,7 @@ jobs:
           tag_name: genia-android-latest
           name: Giemia - applicazione Android integrata
           body: |
-            Giemia Android 2.4.3.
+            Giemia Android 2.4.4.
             Firma: ${{ env.GENIA_SIGNING_MODE }}.
             Se la firma è debug, non usare per aggiornare installazioni firmate con una chiave diversa.
           files: genia-calendar-android.apk
