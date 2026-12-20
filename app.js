@@ -44,6 +44,9 @@ if(window.__geniaPendingAuthCode){
 }
 let currentUser=null;
 let notificationPreferences={event_notifications_enabled:true,birthday_notifications_enabled:true,daily_summary_enabled:false,daily_summary_time:"08:00:00",daily_summary_days:[1,2,3,4,5,6,7]};
+ // Evita che le sincronizzazioni iniziali cancellino gli allarmi prima del caricamento delle preferenze cloud.
+ let notificationSettingsLoaded=false;
+ let notificationSettingsUserId=null;
 function authMessage(message){$('authError').textContent=message||''}
 let cloudSyncBusy=false, cloudSyncPending=false, cloudSyncPendingEventIds=new Set(), cloudUserId=null;
 function localDateTime(date,time){
@@ -369,6 +372,8 @@ async function bootstrapCloud(user){
   await loadNotificationSettings();
 }
 function showApp(user){
+ const nextUserId=user?.id||null;
+ if(notificationSettingsUserId!==nextUserId){notificationSettingsLoaded=!nextUserId;notificationSettingsUserId=nextUserId;}
  currentUser=user||null;
  loadGeniaAIHistory();
  birthdays=readLocal(currentUser?'genia_birthdays_'+currentUser.id:'genia_birthdays',[]);
@@ -530,6 +535,7 @@ if(supabaseClient){
 
 function iso(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function syncNativeReminders(){
+ if(currentUser&&!notificationSettingsLoaded)return;
  if(!window.GeniaNative||typeof window.GeniaNative.syncLocalReminders!=='function')return;
  const eventAlertsEnabled=notificationPreferences.event_notifications_enabled!==false;
  const nativeEvents=events.map(e=>{
@@ -704,6 +710,8 @@ async function loadNotificationSettings(){
   const {data:calSettings,error:calSettingsError}=await supabaseClient.from('calendar_notification_settings').select('calendar_key,enabled').eq('user_id',currentUser.id);
   if(calSettingsError)throw calSettingsError;
   calendarNotificationSettings={};(calSettings||[]).forEach(x=>calendarNotificationSettings[x.calendar_key]=x.enabled);
+  notificationSettingsLoaded=true;
+  notificationSettingsUserId=currentUser.id;
   renderCalendars();
   syncNativeReminders();
   await refreshPushStatus();
