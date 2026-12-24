@@ -11,7 +11,7 @@ public class GeniaWidgetProvider extends AppWidgetProvider {
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) {
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.genia_widget);
-            views.setOnClickPendingIntent(R.id.genia_widget_open, pending(context, "chat", id * 10 + 1));
+            views.setOnClickPendingIntent(R.id.genia_widget_open, pending(context, "open", id * 10 + 1));
             views.setOnClickPendingIntent(R.id.genia_widget_write, pending(context, "chat", id * 10 + 2));
             views.setOnClickPendingIntent(R.id.genia_widget_voice, pending(context, "voice", id * 10 + 3));
             manager.updateAppWidget(id, views);

@@ -47,14 +47,14 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
                 Uri whatsappUri = Uri.parse("https://wa.me/" + phone + "?text=" + Uri.encode(message.trim()));
                 open = new Intent(Intent.ACTION_VIEW, whatsappUri);
                 if (isWhatsAppInstalled(context)) open.setPackage("com.whatsapp");
-                body = "Tocca per aprire WhatsApp con gli auguri già scritti.";
+                body = "Tocca «Invia auguri» per aprire WhatsApp con gli auguri già scritti, poi premi invio tu.";
             } else {
                 // Senza numero: apri la sezione Compleanni (con la scheda della
                 // persona) invece di non fare nulla.
                 open = new Intent(context, MainActivity.class);
                 open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 open.putExtra("genia_open_section", "birthdays");
-                if (birthdayId != null) open.putExtra("genia_open_birthday_id", birthdayId);
+                if (birthdayId != null) open.putExtra("genia_open_section_id", birthdayId);
                 body = "Tocca per aprire la sezione Compleanni e aggiungere il numero WhatsApp.";
                 // Dati univoci nell'intent: i PendingIntent si distinguono anche
                 // per i dati, non solo per gli extra (che Android ignora nel
@@ -63,8 +63,10 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
                 open.setData(Uri.parse("giemia://birthday/" + Uri.encode(String.valueOf(birthdayId))
                         + "/" + notificationId));
             }
+            // Pulsante "Invia auguri": stesso percorso del tocco (WhatsApp
+            // se c'è un numero valido, scheda compleanno se manca).
             showWithIntent(context, "Oggi è il compleanno di " + displayName + " 🎂",
-                    body, open, notificationId);
+                    body, open, notificationId, "Invia auguri", open);
             NativeReminderScheduler.rescheduleAfterBoot(context);
             return;
         }
@@ -115,30 +117,36 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
         }
         if ("deadline".equals(kind)) {
             String title = intent.getStringExtra("deadline_title");
+            String deadlineId = intent.getStringExtra("deadline_id");
             int days = intent.getIntExtra("deadline_days", 0);
-            String body = days <= 0 ? "Scade oggi. Tocca per aprire Giemia Calendario."
-                    : days == 1 ? "Scade domani."
-                    : "Scade tra " + days + " giorni.";
-            show(context, "⏳ Scadenza: " + (title == null ? "Scadenza" : title), body,
-                    null, (title == null ? 0 : title.hashCode()) ^ (days * 7919));
+            String body = days <= 0 ? "Scade oggi. Tocca per aprire le Scadenze."
+                    : days == 1 ? "Scade domani. Tocca per aprire le Scadenze."
+                    : "Scade tra " + days + " giorni. Tocca per aprire le Scadenze.";
+            showSection(context, "⏳ Scadenza: " + (title == null ? "Scadenza" : title), body,
+                    "deadlines", deadlineId,
+                    (title == null ? 0 : title.hashCode()) ^ (days * 7919));
             NativeReminderScheduler.rescheduleAfterBoot(context);
             return;
         }
         if ("summary".equals(kind)) {
-            show(context, "Il tuo riepilogo di oggi", dailySummary(context),
-                    null, (int) (System.currentTimeMillis() / 60000L));
+            showSection(context, "Il tuo riepilogo di oggi", dailySummary(context),
+                    "home", null, (int) (System.currentTimeMillis() / 60000L));
             NativeReminderScheduler.rescheduleAfterBoot(context);
             return;
         }
         String eventId = intent.getStringExtra("event_id");
         String title = intent.getStringExtra("event_title");
         int offset = intent.getIntExtra("offset_minutes", 0);
+        long startsAt = intent.getLongExtra("starts_at", 0);
+        // Data dell'evento (yyyy-MM-dd): il Calendario si apre su quel giorno.
+        String eventDate = startsAt > 0
+                ? new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(startsAt)) : "";
         String body = offset <= 0 ? "L'appuntamento sta per iniziare."
                 : offset >= 1440 ? "Inizia tra " + (offset / 1440) + " giorni."
                 : offset >= 60 ? "Inizia tra " + (offset / 60) + " ore."
                 : "Inizia tra " + offset + " minuti.";
-        show(context, "Promemoria: " + (title == null ? "Appuntamento" : title), body,
-                eventId, (eventId == null ? 0 : eventId.hashCode()) ^ offset);
+        showEvent(context, "Promemoria: " + (title == null ? "Appuntamento" : title), body,
+                eventId, eventDate, (eventId == null ? 0 : eventId.hashCode()) ^ offset);
     }
 
     private String dailySummary(Context context) {
@@ -186,8 +194,8 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
     }
 
     public static void showTestNotification(Context context) {
-        show(context, "Giemia Calendario · Notifica di prova",
-                "Perfetto! Le notifiche Android di Giemia Calendario funzionano.", null, 4109);
+        showSection(context, "Giemia Calendario · Notifica di prova",
+                "Perfetto! Le notifiche Android di Giemia Calendario funzionano.", "home", null, 4109);
     }
 
     static String normalizeWhatsAppPhone(String value) {
@@ -209,11 +217,28 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
         }
     }
 
-    private static void show(Context context, String title, String body, String eventId, int id) {
+    // Apertura di una sezione dell'app (MainActivity chiama
+    // geniaOpenNativeSection(section, id) sia ad app chiusa sia già aperta).
+    private static void showSection(Context context, String title, String body,
+                                    String section, String sectionId, int id) {
+        Intent open = new Intent(context, MainActivity.class);
+        open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        open.putExtra("genia_open_section", section);
+        if (sectionId != null) open.putExtra("genia_open_section_id", sectionId);
+        // Dati univoci: i PendingIntent si distinguono anche per i dati,
+        // non solo per gli extra.
+        open.setData(Uri.parse("giemia://section/" + Uri.encode(section) + "/"
+                + Uri.encode(String.valueOf(sectionId)) + "/" + id));
+        showWithIntent(context, title, body, open, id);
+    }
+
+    private static void showEvent(Context context, String title, String body,
+                                  String eventId, String eventDate, int id) {
         Intent open = new Intent(context, MainActivity.class);
         open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (eventId != null) {
             open.putExtra("genia_open_event_id", eventId);
+            open.putExtra("genia_open_event_date", eventDate == null ? "" : eventDate);
             open.setData(Uri.parse("giemia://event/" + Uri.encode(eventId) + "/" + id));
         }
         showWithIntent(context, title, body, open, id);

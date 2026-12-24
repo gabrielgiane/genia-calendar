@@ -595,6 +595,11 @@ input::placeholder,textarea::placeholder{color:#7286ab}
 .today-row strong{display:block;font-size:14px}
 .today-row small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
 .today-late strong{color:#ffa4a4}
+button.today-row{width:100%;text-align:left;background:transparent!important;box-shadow:none!important;color:inherit;font:inherit;cursor:pointer;border-radius:10px}
+button.today-row:hover{background:#ffffff0d!important}
+button.today-row:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.today-row>div{min-width:0;flex:1}
+.add-shifts-button{width:100%;min-height:54px;margin:0 0 8px;font-size:16px;font-weight:750}
 
 /* Menu laterale */
 .side-drawer{border-radius:0 24px 24px 0}
@@ -688,8 +693,9 @@ input::placeholder,textarea::placeholder{color:#7286ab}
   <button class="secondary addcal" id="addCalendar">＋ Aggiungi calendario</button>
   <div class="drawer-divider"></div>
   <section class="notification-tools"><h3>Impostazioni e notifiche</h3><p class="muted">Personalizza promemoria, riepiloghi e collegamenti del tuo account.</p>
-    <p class="muted">Attiva le notifiche su questo dispositivo. Servono un account Giemia e il permesso di Chrome.</p>
+    <p class="muted" id="notificationIntroText">Attiva le notifiche su questo dispositivo. Servono un account Giemia e il permesso di Chrome.</p>
     <button class="secondary addcal" type="button" id="enableNotifications">Attiva notifiche su questo dispositivo</button>
+    <button class="secondary addcal" type="button" id="openNotificationSettingsButton" style="margin-top:7px" hidden>Apri impostazioni notifiche</button>
     <button class="secondary addcal" type="button" id="testNotificationButton" style="margin-top:7px" disabled>Invia notifica di prova</button>
     <div class="notice" id="notificationStatus">Notifiche non ancora configurate su questo dispositivo.</div>
     <label><input id="eventNotificationsEnabled" type="checkbox" checked> Promemoria degli appuntamenti</label>
@@ -766,7 +772,7 @@ input::placeholder,textarea::placeholder{color:#7286ab}
   <section class="genia-ai" id="geniaAI">
     <div class="genia-ai-head">
       <div class="spark">✦</div>
-      <div style="flex:1;min-width:0"><div class="genia-ai-title">Giemia AI</div><div class="genia-ai-sub">Assistente personale · chat e messaggi vocali</div></div>
+      <div style="flex:1;min-width:0"><div class="genia-ai-title">Giemia</div><div class="genia-ai-sub">Assistente personale · chat e messaggi vocali</div></div>
       <button id="geniaAIHistoryToggle" class="secondary" type="button" aria-label="Apri conversazioni" title="Conversazioni" style="padding:7px 10px;min-height:38px;white-space:nowrap">☰ Chat</button>
     </div>
     <div class="genia-ai-conversations" id="geniaAIConversations" hidden>
@@ -780,7 +786,7 @@ input::placeholder,textarea::placeholder{color:#7286ab}
     <div class="genia-ai-chips" aria-label="Suggerimenti rapidi">
       <button type="button" data-ai-prompt="Cosa ho in programma oggi?">✦ Cosa ho oggi?</button>
       <button type="button" data-ai-prompt="Quali turni ho questa settimana?">◷ Turni della settimana</button>
-      <button type="button" data-ai-prompt="Aggiungi una scadenza">⏳ Nuova scadenza</button>
+      <button type="button" data-open-deadline-form>⏳ Nuova scadenza</button>
       <button type="button" data-ai-prompt="Chi compie gli anni questo mese?">🎂 Compleanni del mese</button>
     </div>
     <div class="genia-ai-compose">
@@ -820,6 +826,8 @@ input::placeholder,textarea::placeholder{color:#7286ab}
   </section>
   <section id="workShiftsWorkspace" class="feature-workspace" hidden>
     <div class="workspace-head"><button class="secondary" type="button" id="backHomeWorkShifts">← Home</button><div><h2>Turni di lavoro</h2><p>La tua settimana lavorativa e il conteggio delle ore.</p></div></div>
+    <button class="add-shifts-button" type="button" id="addWorkShiftsBtn">＋ Aggiungi turni</button>
+    <p class="notice" style="margin:0 0 14px">Si apre il modulo dei turni: scegli periodo, giorni e orari. Con la × in alto (o il tasto Indietro) torni qui ai Turni.</p>
     <div class="subpanel work-shift-summary">
       <div class="toprow"><button class="secondary" type="button" id="workWeekPrev">‹ Settimana</button><strong id="workWeekLabel">Questa settimana</strong><button class="secondary" type="button" id="workWeekNext">Settimana ›</button></div>
       <div id="workWeekHours" class="work-hours-total">0 ore</div>

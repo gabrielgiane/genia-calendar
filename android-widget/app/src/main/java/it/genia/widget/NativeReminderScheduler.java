@@ -90,6 +90,7 @@ public final class NativeReminderScheduler {
                         int requestCode = ("deadline:" + id + ":pre").hashCode() & 0x7fffffff;
                         Intent intent = new Intent(app, NativeReminderReceiver.class);
                         intent.putExtra("kind", "deadline");
+                        intent.putExtra("deadline_id", id);
                         intent.putExtra("deadline_title", deadline.optString("title", "Scadenza"));
                         intent.putExtra("deadline_days", reminderDays);
                         schedule(app, alarms, intent, requestCode, triggerAt);
@@ -101,6 +102,7 @@ public final class NativeReminderScheduler {
                     int requestCode = ("deadline:" + id + ":due").hashCode() & 0x7fffffff;
                     Intent intent = new Intent(app, NativeReminderReceiver.class);
                     intent.putExtra("kind", "deadline");
+                    intent.putExtra("deadline_id", id);
                     intent.putExtra("deadline_title", deadline.optString("title", "Scadenza"));
                     intent.putExtra("deadline_days", 0);
                     schedule(app, alarms, intent, requestCode, dueAt);
@@ -228,15 +230,26 @@ public final class NativeReminderScheduler {
             String[] parts = birthDate.split("-");
             int month = Integer.parseInt(parts[1]) - 1;
             int day = Integer.parseInt(parts[2]);
-            Calendar target = Calendar.getInstance();
-            target.set(Calendar.MONTH, month);
-            target.set(Calendar.DAY_OF_MONTH, day);
-            target.set(Calendar.HOUR_OF_DAY, 7);
-            target.set(Calendar.MINUTE, 0);
-            target.set(Calendar.SECOND, 0);
-            target.set(Calendar.MILLISECOND, 0);
-            if (target.getTimeInMillis() <= now) target.add(Calendar.YEAR, 1);
-            return target.getTimeInMillis();
+            if (month < 0 || month > 11 || day < 1 || day > 31) return 0;
+            int startYear = Calendar.getInstance().get(Calendar.YEAR);
+            // Come nella griglia web: chi è nato il 29/2 festeggia il 28/2
+            // negli anni non bisestili (non il 1/3, dove Calendar farebbe
+            // slittare la data). Il giorno va ricalcolato per ogni anno,
+            // così l'anno bisestile successivo torna il 29/2.
+            for (int year = startYear; year <= startYear + 1; year++) {
+                Calendar target = Calendar.getInstance();
+                target.set(Calendar.YEAR, year);
+                target.set(Calendar.DAY_OF_MONTH, 1);
+                target.set(Calendar.MONTH, month);
+                target.set(Calendar.DAY_OF_MONTH,
+                        Math.min(day, target.getActualMaximum(Calendar.DAY_OF_MONTH)));
+                target.set(Calendar.HOUR_OF_DAY, 7);
+                target.set(Calendar.MINUTE, 0);
+                target.set(Calendar.SECOND, 0);
+                target.set(Calendar.MILLISECOND, 0);
+                if (target.getTimeInMillis() > now) return target.getTimeInMillis();
+            }
+            return 0;
         } catch (Exception ignored) { return 0; }
     }
 
