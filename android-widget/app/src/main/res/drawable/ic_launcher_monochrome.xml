@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Variante monocromatica (icone a tema Android 13+ e notifiche):
+     solo sagoma calendario, leggibile in un colore. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#000000"
+        android:strokeWidth="5"
+        android:pathData="M37,30h34a7,7 0,0 1,7 7v38a7,7 0,0 1,-7 7h-34a7,7 0,0 1,-7 -7v-38a7,7 0,0 1,7 -7z" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#000000"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M41.8,23.5v13M66.2,23.5v13M30,45h48" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M36.5,52.5h5v5h-5zM46.5,52.5h5v5h-5zM56.5,52.5h5v5h-5zM66.5,52.5h5v5h-5zM36.5,62.5h5v5h-5zM46.5,62.5h5v5h-5zM66.5,62.5h5v5h-5zM36.5,72.5h5v5h-5zM46.5,72.5h5v5h-5zM56.5,72.5h5v5h-5zM66.5,72.5h5v5h-5z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M57,60h8a2,2 0,0 1,2 2v8a2,2 0,0 1,-2 2h-8a2,2 0,0 1,-2 -2v-8a2,2 0,0 1,2 -2z" />
+</vector>

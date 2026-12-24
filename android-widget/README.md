@@ -1,6 +1,6 @@
 # Giemia Calendario — widget Android
 
-L'app installata si presenta come **Giemia**; il logo grafico originale è mantenuto invariato.
+L'app installata si presenta come **Giemia Calendario**, con icona calendario professionale: fondo blu notte, fascia teal, griglia dei giorni, un giorno evidenziato in oro e segno G integrato.
 
 Componente Android separato dal calendario Giemia. Non modifica Supabase, Google Calendar o la sincronizzazione.
 

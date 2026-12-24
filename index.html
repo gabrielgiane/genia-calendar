@@ -16,7 +16,7 @@
 </script>
 
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" href="./genia-logo.jpg" type="image/svg+xml">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
 <title>Giemia Calendario</title>
 <style>
 :root{--navy:#17243b;--blue:#5276c7;--pale:#edf2fb;--ink:#20283a;--muted:#748096;--line:#e7ebf2;--bg:#f6f8fc;--white:#fff;--green:#2f8b68}
@@ -551,7 +551,7 @@ input::placeholder,textarea::placeholder{color:#7286ab}
 }
 
 /* ============================================================
-   Giemia Calendario 2.4.6 — nome italiano e compleanni WhatsApp
+   Giemia Calendario 2.4.7 — rubrica del telefono in Messaggi e Compleanni
    ============================================================ */
 .genia-ai{position:relative;overflow:hidden;border-radius:24px;padding:16px;
   background:radial-gradient(420px 200px at 15% -20%,#5b6cff44,transparent 60%),
@@ -642,15 +642,22 @@ button.today-row:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .message-status.error{background:#4a1f2899;border:1px solid #a8323c;color:#ffd7da}
 .message-active-label{display:flex;align-items:center;gap:8px;margin-top:13px;font-size:14px}
 .message-active-label input{width:auto;flex:none}
+/* Scelta persona dalla rubrica del telefono (Messaggi e Compleanni) */
+.contact-picker-button{width:100%;min-height:54px;margin-top:10px;padding:13px 16px;border-radius:14px;
+  font-size:16px;font-weight:750}
+.contact-picker-status{font-size:13px;margin-top:9px;padding:10px 12px;border-radius:11px;display:none}
+.contact-picker-status.show{display:block}
+.contact-picker-status.ok{background:#12352899;border:1px solid #2c6b52;color:#b9f2dc}
+.contact-picker-status.error{background:#4a1f2899;border:1px solid #a8323c;color:#ffd7da}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-<header><button id="menuBtn" class="menu-button" type="button" aria-label="Apri menu" aria-expanded="false">☰</button><div class="brand"><img class="logo" src="./genia-logo.jpg" alt="Giemia Calendario"><div><strong>Giemia</strong><small>Calendario</small></div></div><div class="authbar"><a class="secondary" href="https://github.com/gabrielgiane/genia-calendar/releases/download/genia-android-latest/genia-calendar-android.apk" style="display:inline-block;text-decoration:none;padding:9px 12px;border-radius:10px;font-size:12px;font-weight:650">Scarica Giemia Calendario</a><span id="accountStatus">Accesso non effettuato</span><button class="secondary" id="logoutBtn" hidden>Esci</button></div></header>
+<header><button id="menuBtn" class="menu-button" type="button" aria-label="Apri menu" aria-expanded="false">☰</button><div class="brand"><img class="logo" src="./icon.svg" alt="Giemia Calendario"><div><strong>Giemia</strong><small>Calendario</small></div></div><div class="authbar"><a class="secondary" href="https://github.com/gabrielgiane/genia-calendar/releases/download/genia-android-latest/genia-calendar-android.apk" style="display:inline-block;text-decoration:none;padding:9px 12px;border-radius:10px;font-size:12px;font-weight:650">Scarica Giemia Calendario</a><span id="accountStatus">Accesso non effettuato</span><button class="secondary" id="logoutBtn" hidden>Esci</button></div></header>
 
 <div class="auth-screen" id="authScreen">
   <div class="auth-card">
-    <div class="brand" style="margin-bottom:16px"><img class="logo" src="./genia-logo.jpg" alt="Giemia Calendario"><div><strong>Giemia</strong><small>Calendario</small></div></div>
+    <div class="brand" style="margin-bottom:16px"><img class="logo" src="./icon.svg" alt="Giemia Calendario"><div><strong>Giemia</strong><small>Calendario</small></div></div>
     <h2 id="authTitle">Accedi a Giemia Calendario</h2>
     <p>Usa la stessa email e password su telefono e computer per ritrovare i tuoi calendari.</p>
     <label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="email" placeholder="nome@email.com">
@@ -756,7 +763,8 @@ button.today-row:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
       <label for="birthdayLastName">Cognome</label><input id="birthdayLastName" maxlength="100" placeholder="Es. Rossi">
       <label for="birthdayDate">Data di nascita</label><input id="birthdayDate" type="date" required>
       <label for="birthdayPhone">Telefono WhatsApp</label><input id="birthdayPhone" type="tel" placeholder="Es. +39 333 1234567">
-      <button class="secondary" type="button" id="pickBirthdayContact" style="width:100%;margin-top:8px">Seleziona un contatto dalla rubrica</button>
+      <button class="secondary contact-picker-button" type="button" id="pickBirthdayContact">📇 Scegli dalla rubrica</button>
+      <div class="contact-picker-status" id="birthdayContactStatus" role="status" aria-live="polite"></div>
       <label for="birthdayMessage">Messaggio WhatsApp personalizzato</label><textarea id="birthdayMessage" rows="3" placeholder="Tanti auguri! Ti auguro una splendida giornata."></textarea>
       <div class="form-actions"><button type="submit" id="saveBirthdayBtn">Salva</button><button type="button" class="secondary" id="cancelBirthdayBtn">Annulla</button></div>
     </form>
@@ -765,7 +773,7 @@ button.today-row:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
   <div style="height:18px"></div>
 
   <div class="drawer-divider"></div>
-  <section class="drawer-update" aria-label="Aggiornamenti app"><h3>App</h3><p class="muted">Giemia Calendario 2.4.6 · La tua agenda personale.</p><a class="secondary addcal drawer-update-link" href="https://github.com/gabrielgiane/genia-calendar/releases/download/genia-android-latest/genia-calendar-android.apk">⬇ Scarica l’ultima versione Android</a></section>
+  <section class="drawer-update" aria-label="Aggiornamenti app"><h3>App</h3><p class="muted">Giemia Calendario 2.4.7 · La tua agenda personale.</p><a class="secondary addcal drawer-update-link" href="https://github.com/gabrielgiane/genia-calendar/releases/download/genia-android-latest/genia-calendar-android.apk">⬇ Scarica l’ultima versione Android</a></section>
 </aside>
 <div class="drawer-backdrop" id="drawerBackdrop"></div>
 <section class="mainpanel">
@@ -906,7 +914,8 @@ button.today-row:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
           <button type="button" data-message-template="promemoria">⏰ Promemoria</button>
           <button type="button" data-message-template="personalizzato">✏️ Personalizzato</button>
         </div>
-        <label for="scheduledMessageContact">Persona già nei compleanni (facoltativo)</label>
+        <button class="secondary contact-picker-button" type="button" id="pickScheduledMessageContact">📇 Scegli dalla rubrica</button>
+        <label for="scheduledMessageContact">Oppure persona già nei compleanni (facoltativo)</label>
         <select id="scheduledMessageContact"><option value="">Scrivi nome e numero qui sotto</option></select>
         <div class="formgrid">
           <div><label for="scheduledMessageName">Nome della persona</label><input id="scheduledMessageName" maxlength="100" placeholder="Es. Maria" required></div>
