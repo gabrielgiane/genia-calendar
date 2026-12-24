@@ -179,4 +179,68 @@ if "getActualMaximum(Calendar.DAY_OF_MONTH)" not in scheduler:
 if "Parla o scrivi a Giemia" not in strings:
     raise SystemExit("Controllo regressione fallito: descrizione widget non aggiornata")
 
+# Regressioni 2.4.7: rubrica del telefono in Messaggi programmati e
+# Compleanni, più icona calendario professionale.
+build_gradle = (ROOT / "android-widget/app/build.gradle").read_text(encoding="utf-8")
+if "versionCode 15" not in build_gradle or "versionName '2.4.7'" not in build_gradle:
+    raise SystemExit("Controllo regressione fallito: versione Android non è 2.4.7/15")
+if "Giemia Calendario 2.4.7" not in html:
+    raise SystemExit("Controllo regressione fallito: versione 2.4.7 non mostrata nell'app")
+for marker in ('id="pickScheduledMessageContact"', 'id="pickBirthdayContact"',
+               'id="birthdayContactStatus"', "📇 Scegli dalla rubrica"):
+    if marker not in html:
+        raise SystemExit(f"Controllo regressione fallito: pulsante rubrica mancante in index.html: {marker}")
+if html.count("📇 Scegli dalla rubrica") != 2:
+    raise SystemExit("Controllo regressione fallito: il pulsante rubrica deve esserci in Messaggi e Compleanni")
+for marker in ("function openContactPicker(target)", "window.GeniaNative.openContactPicker(safeTarget)",
+               "openContactPicker('messages')", "openContactPicker('birthday')",
+               "window.geniaContactPicked", "window.geniaContactPickerCancelled",
+               "window.geniaContactPickerError", "function applyPickedContact(name,phone,target)",
+               "function formatPhoneForDisplay(value)",
+               "Sul browser scrivi nome e numero a mano, oppure scegli dai compleanni",
+               "Questo contatto non ha un numero di telefono"):
+    if marker not in application:
+        raise SystemExit(f"Controllo regressione fallito: marker rubrica mancante in app.js: {marker}")
+for marker in ("openContactPicker(String target)", "Intent.ACTION_PICK",
+               "ContactsContract.CommonDataKinds.Phone.CONTENT_URI",
+               "ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME",
+               "ContactsContract.CommonDataKinds.Phone.NUMBER",
+               "geniaContactPicked", "geniaContactPickerCancelled",
+               "geniaContactPickerError", "org.json.JSONObject.quote"):
+    if marker not in main_activity:
+        raise SystemExit(f"Controllo regressione fallito: marker rubrica mancante in MainActivity: {marker}")
+if "READ_CONTACTS" in android_manifest:
+    raise SystemExit("Controllo regressione fallito: il selettore rubrica non deve richiedere READ_CONTACTS")
+
+icon_svg = (ROOT / "icon.svg").read_text(encoding="utf-8")
+if 'viewBox="0 0 512 512"' not in icon_svg or "Giemia Calendario" not in icon_svg:
+    raise SystemExit("Controllo regressione fallito: sorgente icona SVG 512 mancante")
+manifest_icons = manifest_data.get("icons") or []
+if not any(icon.get("src") == "./icon.svg" and icon.get("type") == "image/svg+xml"
+           for icon in manifest_icons):
+    raise SystemExit("Controllo regressione fallito: icona PWA non aggiornata")
+if './icon.svg' not in html or 'genia-logo.jpg' in combined:
+    raise SystemExit("Controllo regressione fallito: favicon/logo in-app non aggiornati")
+for relative in (
+        "android-widget/app/src/main/res/drawable/ic_launcher_background.xml",
+        "android-widget/app/src/main/res/drawable/ic_launcher_foreground.xml",
+        "android-widget/app/src/main/res/drawable/ic_launcher_monochrome.xml",
+        "android-widget/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+        "android-widget/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml"):
+    if not (ROOT / relative).is_file():
+        raise SystemExit(f"Controllo regressione fallito: risorsa icona mancante: {relative}")
+adaptive_icon = (ROOT / "android-widget/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml").read_text(encoding="utf-8")
+for marker in ("@drawable/ic_launcher_background", "@drawable/ic_launcher_foreground",
+               "@drawable/ic_launcher_monochrome"):
+    if marker not in adaptive_icon:
+        raise SystemExit(f"Controllo regressione fallito: livello icona adattiva mancante: {marker}")
+foreground = (ROOT / "android-widget/app/src/main/res/drawable/ic_launcher_foreground.xml").read_text(encoding="utf-8")
+if 'android:viewportWidth="108"' not in foreground or 'android:viewportHeight="108"' not in foreground:
+    raise SystemExit("Controllo regressione fallito: primo piano icona non è 108dp")
+for marker in ('android:icon="@mipmap/ic_launcher"', 'android:roundIcon="@mipmap/ic_launcher_round"'):
+    if marker not in android_manifest:
+        raise SystemExit(f"Controllo regressione fallito: icona manifest non aggiornata: {marker}")
+if "genia_logo" in android_manifest or "genia_logo" in main_activity:
+    raise SystemExit("Controllo regressione fallito: resta il vecchio logo JPEG 192x192")
+
 print(f"OK: {len(parser.scripts)} script inline, service worker e manifest validati.")

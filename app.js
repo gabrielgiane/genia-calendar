@@ -1112,20 +1112,122 @@ $('birthdayForm').addEventListener('submit',async e=>{
  closeBirthdayForm();renderBirthdays();render();
 });
 
-window.geniaNativeBirthdayContact=function(name,phone){
- $('birthdayFirstName').value=name||'';
- $('birthdayPhone').value=phone||'';
- if(name||phone) $('birthdayLastName').focus();
-};
-$('pickBirthdayContact').addEventListener('click',async()=>{
- if(window.GeniaNative && typeof window.GeniaNative.pickBirthdayContact==='function'){
-  window.GeniaNative.pickBirthdayContact();
+/* Rubrica del telefono: stesso selettore per Messaggi programmati e
+   Compleanni. Nell'app Android apre la rubrica vera (ACTION_PICK sui
+   numeri di telefono, quindi chi ha più numeri sceglie quello giusto);
+   nel browser usa l'API contatti se c'è, altrimenti spiega come fare
+   a mano. Annullare non cambia nome e numero già scritti. */
+function formatPhoneForDisplay(value){
+ const normalized=normalizeWhatsAppPhone(value);
+ if(!normalized)return String(value||'').trim();
+ if(normalized.startsWith('39')&&/^393\d{8,9}$/.test(normalized)){
+  const local=normalized.slice(2);
+  return '+39 '+local.slice(0,3)+' '+local.slice(3);
+ }
+ return '+'+normalized.replace(/(\d{3})(?=\d)/g,'$1 ');
+}
+function setContactPickerStatus(target,text,kind){
+ if(target==='messages'){
+  if(typeof setScheduledMessageStatus==='function')setScheduledMessageStatus(text,kind||'ok');
   return;
  }
- if(!navigator.contacts?.select){alert('La selezione della rubrica non è disponibile in questo browser. Puoi inserire il numero manualmente.');return;}
- try{const contacts=await navigator.contacts.select(['name','tel'],{multiple:false});if(contacts?.length){$('birthdayFirstName').value=contacts[0].name?.[0]||'';$('birthdayPhone').value=contacts[0].tel?.[0]||'';}}
- catch(err){if(err.name!=='AbortError')alert('Non è stato possibile selezionare il contatto. Inserisci il numero manualmente.');}
-});
+ const status=$('birthdayContactStatus');
+ if(!status)return;
+ status.textContent=text||'';
+ status.className='contact-picker-status'+(text?' show '+(kind||'ok'):'');
+}
+function applyPickedContact(name,phone,target){
+ const cleanName=String(name||'').replace(/\s+/g,' ').trim();
+ const cleanPhone=String(phone||'').trim();
+ if(!cleanPhone){
+  setContactPickerStatus(target,'Questo contatto non ha un numero di telefono: scegline un altro dalla rubrica oppure scrivi il numero a mano.','error');
+  return false;
+ }
+ if(!normalizeWhatsAppPhone(cleanPhone)){
+  setContactPickerStatus(target,'Il numero di questo contatto non sembra valido per WhatsApp: controllalo oppure scrivilo a mano, ad esempio 333 1234567.','error');
+  return false;
+ }
+ const displayPhone=formatPhoneForDisplay(cleanPhone);
+ if(target==='messages'){
+  if(cleanName)document.getElementById('scheduledMessageName').value=cleanName;
+  document.getElementById('scheduledMessagePhone').value=displayPhone;
+  const select=document.getElementById('scheduledMessageContact');
+  if(select)select.value='';
+  setContactPickerStatus(target,'Contatto scelto dalla rubrica: '+(cleanName||'senza nome')+' · '+displayPhone+'. Controlla nome e numero, poi salva il messaggio.','ok');
+  document.getElementById('scheduledMessageText')?.focus();
+  return true;
+ }
+ if(cleanName){
+  const parts=cleanName.split(' ');
+  $('birthdayFirstName').value=parts[0];
+  $('birthdayLastName').value=parts.slice(1).join(' ');
+ }
+ $('birthdayPhone').value=displayPhone;
+ setContactPickerStatus(target,'Contatto scelto dalla rubrica: '+(cleanName||'senza nome')+' · '+displayPhone+'. Ora controlla la data di nascita e salva.','ok');
+ if(!$('birthdayDate').value)$('birthdayDate').focus();
+ return true;
+}
+window.geniaContactPicked=function(name,phone,target){
+ applyPickedContact(name,phone,target==='messages'?'messages':'birthday');
+};
+window.geniaContactPickerCancelled=function(target){
+ setContactPickerStatus(target==='messages'?'messages':'birthday','Scelta annullata: nome e numero non sono cambiati.','ok');
+};
+window.geniaContactPickerError=function(message,target){
+ setContactPickerStatus(target==='messages'?'messages':'birthday',
+  String(message||'Non è stato possibile aprire la rubrica. Scrivi nome e numero a mano.'),'error');
+};
+// Compatibilità con la pagina precedente dell'app Android.
+window.geniaNativeBirthdayContact=function(name,phone){
+ applyPickedContact(name,phone,'birthday');
+};
+async function openContactPicker(target){
+ const safeTarget=target==='messages'?'messages':'birthday';
+ if(window.GeniaNative&&typeof window.GeniaNative.openContactPicker==='function'){
+  try{window.GeniaNative.openContactPicker(safeTarget);return;}
+  catch(err){console.error('Giemia: apertura rubrica',err);}
+ }
+ if(window.GeniaNative){
+  // App Android precedente: la rubrica esisteva solo per i compleanni.
+  if(safeTarget==='birthday'&&typeof window.GeniaNative.pickBirthdayContact==='function'){
+   window.GeniaNative.pickBirthdayContact();
+   return;
+  }
+  setContactPickerStatus(safeTarget,'Per aprire la rubrica qui aggiorna Giemia Calendario all’ultima versione. Intanto scrivi nome e numero a mano'+(safeTarget==='messages'?', oppure scegli una persona già nei compleanni.':'.'),'error');
+  return;
+ }
+ if(!navigator.contacts?.select){
+  setContactPickerStatus(safeTarget,safeTarget==='messages'
+   ?'Sul browser scrivi nome e numero a mano, oppure scegli dai compleanni.'
+   :'Sul browser scrivi nome e numero a mano.','error');
+  return;
+ }
+ try{
+  const contacts=await navigator.contacts.select(['name','tel'],{multiple:false});
+  if(!contacts?.length){window.geniaContactPickerCancelled(safeTarget);return;}
+  const contact=contacts[0];
+  const numbers=(Array.isArray(contact.tel)?contact.tel:[contact.tel]).filter(Boolean);
+  if(!numbers.length){applyPickedContact(contact.name?.[0]||'','',safeTarget);return;}
+  let phone=numbers[0];
+  if(numbers.length>1){
+   const choice=window.prompt('Questa persona ha più numeri. Scrivi il numero della riga giusta:\n'+numbers.map((n,i)=>(i+1)+'. '+formatPhoneForDisplay(n)).join('\n'),'1');
+   if(choice===null){window.geniaContactPickerCancelled(safeTarget);return;}
+   phone=numbers[Number(choice)-1];
+   if(!phone){
+    setContactPickerStatus(safeTarget,'Scelta non valida: tocca di nuovo “Scegli dalla rubrica” e scegli una delle righe numerate.','error');
+    return;
+   }
+  }
+  applyPickedContact(contact.name?.[0]||'',phone,safeTarget);
+ }catch(err){
+  if(err?.name==='AbortError')window.geniaContactPickerCancelled(safeTarget);
+  else{
+   console.error('Giemia: selezione contatto browser',err);
+   setContactPickerStatus(safeTarget,'Non è stato possibile aprire la rubrica in questo browser. Scrivi nome e numero a mano.','error');
+  }
+ }
+}
+$('pickBirthdayContact').addEventListener('click',()=>openContactPicker('birthday'));
 let editingEventId=null;
 function eventEndTime(ev){const start=Number((ev.time||'09:00').slice(0,2))*60+Number((ev.time||'09:00').slice(3,5));const end=(start+eventDuration(ev))%1440;return String(Math.floor(end/60)).padStart(2,'0')+':'+String(end%60).padStart(2,'0');}
 function openForm(focusTitle=true){editingEventId=null;$('formTitle').textContent='Aggiungi un impegno';$('eventName').value='';$('eventDate').value=selected;$('eventTime').value='09:00';$('eventEndTime').value='10:00';$('eventAllDay').checked=false;$('eventTime').disabled=false;$('eventEndTime').disabled=false;$('eventNotes').value='';document.querySelectorAll('[data-reminder-offset]').forEach(x=>x.checked=Number(x.dataset.reminderOffset)===30);if(focusTitle!==false)$('eventName').focus();}
@@ -2419,6 +2521,7 @@ function renderScheduledMessagesWorkspace(){
    text.focus();
   });
  });
+ document.getElementById('pickScheduledMessageContact')?.addEventListener('click',()=>openContactPicker('messages'));
  form.addEventListener('submit',event=>{
   event.preventDefault();
   const name=document.getElementById('scheduledMessageName').value.trim();

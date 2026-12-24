@@ -59,8 +59,11 @@ public class MainActivity extends Activity {
     private static final int REQUEST_NOTIFICATIONS = 702;
     private static final int REQUEST_APP_NOTIFICATIONS = 703;
     private static final int REQUEST_FILE_CHOOSER = 704;
-    private static final int REQUEST_BIRTHDAY_CONTACT = 705;
+    private static final int REQUEST_CONTACT_PICKER = 705;
+    private static final String STATE_CONTACT_PICKER_TARGET = "genia_contact_picker_target";
     private ValueCallback<Uri[]> pendingFileChooserCallback;
+    // Modulo che ha chiesto la rubrica: "messages" oppure "birthday".
+    private String pendingContactPickerTarget;
     private String pendingNativeEventId;
     private String pendingNativeEventDate;
     private String pendingNativeSection;
@@ -91,6 +94,9 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state != null) {
+            pendingContactPickerTarget = state.getString(STATE_CONTACT_PICKER_TARGET);
+        }
         // Disattiva eventuali vecchie sessioni di ascolto continuo rimaste attive dopo l'aggiornamento.
         stopService(new Intent(this, WakeWordService.class));
         getWindow().setStatusBarColor(Color.rgb(8,19,41));
@@ -298,7 +304,7 @@ public class MainActivity extends Activity {
         setupPanel.setBackgroundColor(Color.rgb(7,17,38));
 
         ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.genia_logo);
+        logo.setImageResource(R.drawable.ic_launcher_foreground);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(104), dp(104));
         logoParams.gravity = Gravity.CENTER_HORIZONTAL;
@@ -890,6 +896,44 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Rubrica del telefono: ACTION_PICK sui numeri di telefono mostra
+    // nome e numero, e chi ha più numeri sceglie quello giusto. Il
+    // selettore concede l'accesso temporaneo al solo contatto scelto,
+    // quindi non serve il permesso READ_CONTACTS.
+    private void openContactPicker(String target) {
+        String safeTarget = "messages".equals(target) ? "messages" : "birthday";
+        pendingContactPickerTarget = safeTarget;
+        try {
+            Intent intent = new Intent(Intent.ACTION_PICK,
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
+            startActivityForResult(intent, REQUEST_CONTACT_PICKER);
+        } catch (Exception error) {
+            pendingContactPickerTarget = null;
+            notifyContactPickerError(safeTarget,
+                    "Non è stato possibile aprire la rubrica del telefono. Scrivi nome e numero a mano.");
+        }
+    }
+
+    private void notifyContactPickerCancelled(String target) {
+        if (webView == null) return;
+        webView.evaluateJavascript(
+                "if(window.geniaContactPickerCancelled)window.geniaContactPickerCancelled("
+                        + org.json.JSONObject.quote(target) + ");",
+                null);
+    }
+
+    private void notifyContactPickerError(String target, String message) {
+        if (webView == null) {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+            return;
+        }
+        webView.evaluateJavascript(
+                "if(window.geniaContactPickerError)window.geniaContactPickerError("
+                        + org.json.JSONObject.quote(message) + ","
+                        + org.json.JSONObject.quote(target) + ");",
+                null);
+    }
+
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == REQUEST_FILE_CHOOSER) {
             if (pendingFileChooserCallback == null) {
@@ -904,27 +948,51 @@ public class MainActivity extends Activity {
             pendingFileChooserCallback = null;
             return;
         }
-        if (requestCode == REQUEST_BIRTHDAY_CONTACT) {
-            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                String name = "";
-                String phone = "";
-                try (Cursor cursor = getContentResolver().query(data.getData(),
-                        new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                                ContactsContract.CommonDataKinds.Phone.NUMBER},
-                        null, null, null)) {
-                    if (cursor != null && cursor.moveToFirst()) {
-                        int nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME);
-                        int phoneIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER);
-                        if (nameIndex >= 0) name = cursor.getString(nameIndex);
-                        if (phoneIndex >= 0) phone = cursor.getString(phoneIndex);
-                    }
-                } catch (Exception error) {
-                    Toast.makeText(this, "Non riesco a leggere il contatto selezionato.", Toast.LENGTH_LONG).show();
+        if (requestCode == REQUEST_CONTACT_PICKER) {
+            String target = "messages".equals(pendingContactPickerTarget)
+                    ? "messages" : "birthday";
+            pendingContactPickerTarget = null;
+            if (resultCode != RESULT_OK) {
+                // Annullamento: la pagina lascia nome e numero com'erano.
+                notifyContactPickerCancelled(target);
+                return;
+            }
+            if (data == null || data.getData() == null) {
+                notifyContactPickerError(target,
+                        "Non è stato scelto nessun contatto. Tocca di nuovo “Scegli dalla rubrica” oppure scrivi nome e numero a mano.");
+                return;
+            }
+            String name = "";
+            String phone = "";
+            boolean found = false;
+            try (Cursor cursor = getContentResolver().query(data.getData(),
+                    new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                            ContactsContract.CommonDataKinds.Phone.NUMBER},
+                    null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    found = true;
+                    int nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME);
+                    int phoneIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER);
+                    if (nameIndex >= 0) name = cursor.getString(nameIndex);
+                    if (phoneIndex >= 0) phone = cursor.getString(phoneIndex);
                 }
-                if (webView != null) {
-                    webView.evaluateJavascript("if(window.geniaNativeBirthdayContact)window.geniaNativeBirthdayContact("
-                            + org.json.JSONObject.quote(name) + "," + org.json.JSONObject.quote(phone) + ");", null);
-                }
+            } catch (Exception error) {
+                notifyContactPickerError(target,
+                        "Non riesco a leggere il contatto scelto dalla rubrica. Scrivi nome e numero a mano.");
+                return;
+            }
+            if (!found) {
+                notifyContactPickerError(target,
+                        "Non riesco a leggere il contatto scelto dalla rubrica. Scrivi nome e numero a mano.");
+                return;
+            }
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "if(window.geniaContactPicked)window.geniaContactPicked("
+                                + org.json.JSONObject.quote(name == null ? "" : name) + ","
+                                + org.json.JSONObject.quote(phone == null ? "" : phone) + ","
+                                + org.json.JSONObject.quote(target) + ");",
+                        null);
             }
             return;
         }
@@ -992,6 +1060,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle outState) {
         if (webView != null) webView.saveState(outState);
+        outState.putString(STATE_CONTACT_PICKER_TARGET, pendingContactPickerTarget);
         super.onSaveInstanceState(outState);
     }
 
@@ -1027,15 +1096,13 @@ public class MainActivity extends Activity {
                 catch (Exception e) { webView.evaluateJavascript("alert('Non riesco ad aprire Google.');", null); }
             });
         }
+        @android.webkit.JavascriptInterface public void openContactPicker(String target) {
+            runOnUiThread(() -> MainActivity.this.openContactPicker(target));
+        }
+        // Compatibilità con la pagina precedente, che conosceva solo
+        // il pulsante rubrica dei compleanni.
         @android.webkit.JavascriptInterface public void pickBirthdayContact() {
-            runOnUiThread(() -> {
-                try {
-                    Intent intent = new Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
-                    startActivityForResult(intent, REQUEST_BIRTHDAY_CONTACT);
-                } catch (Exception error) {
-                    Toast.makeText(MainActivity.this, "Impossibile aprire la rubrica. Inserisci il numero manualmente.", Toast.LENGTH_LONG).show();
-                }
-            });
+            runOnUiThread(() -> MainActivity.this.openContactPicker("birthday"));
         }
         @android.webkit.JavascriptInterface public void startWakeWord() {
             runOnUiThread(() -> {
