@@ -577,7 +577,16 @@ function syncNativeReminders(){
    reminderDays:({'1d':1,'3d':3,'7d':7,'14d':14})[d.reminder]||0
   })).filter(d=>Number.isFinite(d.dueAt));
  }catch(err){nativeDeadlines=[];}
- try{window.GeniaNative.syncLocalReminders(JSON.stringify({events:nativeEvents,birthdays:nativeBirthdays,deadlines:nativeDeadlines,summary}));}
+ let nativeMessages=[];
+ try{
+  const storedMessages=JSON.parse(localStorage.getItem('giemia_scheduled_messages_v1')||'[]');
+  if(Array.isArray(storedMessages))nativeMessages=storedMessages.filter(m=>m&&m.active!==false&&m.id&&m.name&&m.message&&/^\d{4}-\d{2}-\d{2}$/.test(m.date||'')&&/^\d{2}:\d{2}$/.test(m.time||'')).map(m=>({
+   id:String(m.id),name:String(m.name),phone:normalizeWhatsAppPhone(m.phone),
+   message:scheduledMessageResolvedText(m),date:String(m.date),time:String(m.time),
+   repeat:['daily','weekly','monthly','yearly'].includes(m.repeat)?m.repeat:'none'
+  }));
+ }catch(err){nativeMessages=[];}
+ try{window.GeniaNative.syncLocalReminders(JSON.stringify({events:nativeEvents,birthdays:nativeBirthdays,deadlines:nativeDeadlines,messages:nativeMessages,summary}));}
  catch(err){console.warn('Giemia: sincronizzazione promemoria Android',err);}
 }
 function save(eventIds=null){
@@ -1258,11 +1267,21 @@ window.geniaNativeNotificationPermission=function(granted){
  if(granted)syncNativeReminders();
 };
 window.geniaOpenNativeSection=function(section,birthdayId){
+ if(section==='messages'){
+  document.querySelector('[data-genia-section="messages"]')?.click();
+  const messagesWorkspace=document.getElementById('messagesWorkspace');
+  if(messagesWorkspace&&messagesWorkspace.hidden){ // fallback se i gestori di navigazione non sono ancora pronti
+   ['homeDashboard','calendarWorkspace','birthdaysWorkspace','workShiftsWorkspace','cycleWorkspace','deadlinesWorkspace'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=true;});
+   messagesWorkspace.hidden=false;
+   if(typeof renderScheduledMessagesWorkspace==='function')renderScheduledMessagesWorkspace();
+  }
+  return;
+ }
  if(section!=='birthdays')return;
  document.querySelector('[data-genia-section="birthdays"]')?.click();
  const workspace=document.getElementById('birthdaysWorkspace');
  if(workspace&&workspace.hidden){ // fallback se i gestori di navigazione non sono ancora pronti
-  ['homeDashboard','calendarWorkspace','workShiftsWorkspace','cycleWorkspace','deadlinesWorkspace'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=true;});
+  ['homeDashboard','calendarWorkspace','workShiftsWorkspace','cycleWorkspace','deadlinesWorkspace','messagesWorkspace'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=true;});
   workspace.hidden=false;
  }
  const birthday=birthdays.find(b=>String(b.cloudId||b.id)===String(birthdayId));
@@ -1697,6 +1716,7 @@ function renderCycleWorkspace(){
  const workShifts=document.getElementById('workShiftsWorkspace');
  const cycle=document.getElementById('cycleWorkspace');
  const deadlines=document.getElementById('deadlinesWorkspace');
+ const messages=document.getElementById('messagesWorkspace');
  const birthdayTools=document.querySelector('.birthday-tools');
  const birthdayHost=document.getElementById('birthdayWorkspaceContent');
  if(birthdayTools&&birthdayHost)birthdayHost.appendChild(birthdayTools);
@@ -1707,7 +1727,9 @@ function renderCycleWorkspace(){
   workShifts.hidden=view!=='workshifts';
   if(cycle)cycle.hidden=view!=='cycle';
   if(deadlines)deadlines.hidden=view!=='deadlines';
+  if(messages)messages.hidden=view!=='messages';
   if(view==='deadlines')renderDeadlinesWorkspace();
+  if(view==='messages'&&typeof renderScheduledMessagesWorkspace==='function')renderScheduledMessagesWorkspace();
   if(view==='workshifts')renderWorkShiftWorkspace();
   if(view==='cycle')renderCycleWorkspace();
   window.scrollTo({top:0,behavior:'smooth'});
@@ -1715,7 +1737,7 @@ function renderCycleWorkspace(){
  document.querySelectorAll('[data-genia-section]').forEach(button=>{
   button.addEventListener('click',()=>{
    const section=button.getAttribute('data-genia-section');
-   show(['home','calendar','workshifts','birthdays','cycle','deadlines'].includes(section)?section:'birthdays');
+   show(['home','calendar','workshifts','birthdays','cycle','deadlines','messages'].includes(section)?section:'birthdays');
    if(typeof closeDrawer==='function')closeDrawer();
   });
  });
@@ -1724,6 +1746,7 @@ function renderCycleWorkspace(){
  document.getElementById('backHomeWorkShifts')?.addEventListener('click',()=>show('home'));
  document.getElementById('backHomeCycle')?.addEventListener('click',()=>show('home'));
  document.getElementById('backHomeDeadlines')?.addEventListener('click',()=>show('home'));
+ document.getElementById('backHomeMessages')?.addEventListener('click',()=>show('home'));
 })();
 
 (function(){
@@ -1734,7 +1757,7 @@ function renderCycleWorkspace(){
  const accountId=()=>currentUser?.id||'offline';
  const allowedKeys=()=>{
   const suffix=accountId();
-  return ['genia_calendars','genia_events','genia_calendar_notification_settings','genia_ai_voice_enabled','giemia_deadlines_v1',
+  return ['genia_calendars','genia_events','genia_calendar_notification_settings','genia_ai_voice_enabled','giemia_deadlines_v1','giemia_scheduled_messages_v1',
    birthdayStorageKey(),'genia_ai_chat_'+suffix,'genia_ai_conversations_'+suffix,'genia_ai_active_'+suffix];
  };
  if(exportButton)exportButton.addEventListener('click',()=>{
@@ -1770,6 +1793,7 @@ function renderCycleWorkspace(){
    if(data.genia_calendar_notification_settings!==undefined&&(!data.genia_calendar_notification_settings||typeof data.genia_calendar_notification_settings!=='object'||Array.isArray(data.genia_calendar_notification_settings)))throw new Error('Preferenze notifiche non valide: nessun dato è stato modificato.');
    if(data.genia_ai_voice_enabled!==undefined&&typeof data.genia_ai_voice_enabled!=='boolean')throw new Error('Preferenza vocale non valida: nessun dato è stato modificato.');
    if(data.giemia_deadlines_v1!==undefined&&(!Array.isArray(data.giemia_deadlines_v1)||data.giemia_deadlines_v1.some(item=>!item||typeof item.id!=='string'||typeof item.title!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(item.dueDate||''))))throw new Error('Elenco scadenze non valido: nessun dato è stato modificato.');
+   if(data.giemia_scheduled_messages_v1!==undefined&&(!Array.isArray(data.giemia_scheduled_messages_v1)||data.giemia_scheduled_messages_v1.some(item=>!item||typeof item.id!=='string'||typeof item.name!=='string'||typeof item.message!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(item.date||''))))throw new Error('Elenco messaggi programmati non valido: nessun dato è stato modificato.');
    if(!Object.keys(data).length)throw new Error('Il backup è vuoto.');
    if(!confirm('Vuoi ripristinare questa copia? I dati locali presenti nel file verranno sostituiti. Se necessario, esporta prima una copia dello stato attuale.')){setStatus('Ripristino annullato. I dati non sono stati modificati.');return}
    keys.forEach(key=>{if(Object.prototype.hasOwnProperty.call(data,key))localStorage.setItem(key,JSON.stringify(data[key]))});
@@ -1908,3 +1932,242 @@ document.addEventListener('DOMContentLoaded',()=>{renderTodaySummary();setInterv
   if(typeof sendGeniaAIMessage==='function')sendGeniaAIMessage();
  }));
 });
+
+/* Messaggi programmati WhatsApp: stesso principio dei compleanni, ma liberi.
+   Salvati su questo dispositivo (come le scadenze) e inclusi nel backup.
+   Alla data/ora scelte Android mostra una notifica con pulsante
+   "Invia messaggio": si apre WhatsApp con il testo già pronto, poi
+   l'invio lo preme la persona (WhatsApp non permette l'invio automatico). */
+const SCHEDULED_MESSAGES_STORAGE_KEY='giemia_scheduled_messages_v1';
+const SCHEDULED_MESSAGE_TEMPLATES={
+ buongiorno:'Buongiorno {nome}! ☀️ Ti auguro una splendida giornata.',
+ buonanotte:'Buonanotte {nome}! 🌙 Sogni d’oro.',
+ auguri:'Tanti auguri {nome}! 🎉',
+ grazie:'Grazie mille, {nome}! 🙏',
+ promemoria:'Ciao {nome}, ti ricordo una cosa importante. ⏰',
+ personalizzato:''
+};
+const SCHEDULED_MESSAGE_TEMPLATE_LABELS={buongiorno:'☀️ Buongiorno',buonanotte:'🌙 Buonanotte',auguri:'🎉 Auguri',grazie:'🙏 Grazie',promemoria:'⏰ Promemoria',personalizzato:'✏️ Personalizzato'};
+const SCHEDULED_MESSAGE_REPEAT_LABELS={none:'Una volta',daily:'Ogni giorno',weekly:'Ogni settimana',monthly:'Ogni mese',yearly:'Ogni anno'};
+let scheduledMessages=readLocal(SCHEDULED_MESSAGES_STORAGE_KEY,[]);
+if(!Array.isArray(scheduledMessages))scheduledMessages=[];
+let editingScheduledMessageId=null;
+let scheduledMessageTemplate='buongiorno';
+function scheduledMessageResolvedText(item){
+ const name=String(item?.name||'').trim();
+ return String(item?.message||'').split('{nome}').join(name).trim();
+}
+function scheduledMessageWhatsAppUrl(item){
+ const phone=normalizeWhatsAppPhone(item?.phone);
+ return phone?'https://wa.me/'+phone+'?text='+encodeURIComponent(scheduledMessageResolvedText(item)):'';
+}
+function scheduledMessageNextOccurrence(item,from=new Date()){
+ if(!item||!/^\d{4}-\d{2}-\d{2}$/.test(item.date||'')||!/^\d{2}:\d{2}$/.test(item.time||''))return null;
+ const [year,month,day]=item.date.split('-').map(Number);
+ const [hour,minute]=item.time.split(':').map(Number);
+ let target=new Date(year,month-1,day,hour,minute,0,0);
+ if(item.repeat==='none'||!SCHEDULED_MESSAGE_REPEAT_LABELS[item.repeat])return target;
+ let guard=0;
+ while(target<=from&&guard<5000){
+  guard++;
+  if(item.repeat==='daily')target.setDate(target.getDate()+1);
+  else if(item.repeat==='weekly')target.setDate(target.getDate()+7);
+  else if(item.repeat==='monthly'){
+   const next=new Date(target.getFullYear(),target.getMonth()+1,1,hour,minute,0,0);
+   next.setDate(Math.min(day,new Date(next.getFullYear(),next.getMonth()+1,0).getDate()));
+   target=next;
+  }else if(item.repeat==='yearly'){
+   const next=new Date(target.getFullYear()+1,month-1,1,hour,minute,0,0);
+   next.setDate(Math.min(day,new Date(next.getFullYear(),next.getMonth()+1,0).getDate()));
+   target=next;
+  }else break;
+ }
+ return target;
+}
+function scheduledMessageNextLabel(item){
+ const next=scheduledMessageNextOccurrence(item);
+ if(!next)return 'Data da controllare';
+ if(item.active===false)return 'In pausa · era previsto '+next.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'long'})+' alle '+item.time;
+ if(next<=new Date())return 'Già passato · modifica il giorno per programmarlo di nuovo';
+ return 'Prossima notifica: '+next.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' alle '+item.time;
+}
+function saveScheduledMessages(){
+ localStorage.setItem(SCHEDULED_MESSAGES_STORAGE_KEY,JSON.stringify(scheduledMessages));
+ if(typeof syncNativeReminders==='function')syncNativeReminders();
+}
+function setScheduledMessageStatus(text,kind){
+ const status=document.getElementById('scheduledMessageStatus');
+ if(!status)return;
+ status.textContent=text||'';
+ status.className='message-status'+(text?' show '+(kind||'ok'):'');
+}
+function markScheduledMessageTemplate(){
+ document.querySelectorAll('[data-message-template]').forEach(button=>{
+  button.classList.toggle('active',button.dataset.messageTemplate===scheduledMessageTemplate);
+ });
+}
+function fillScheduledMessageContacts(){
+ const select=document.getElementById('scheduledMessageContact');
+ if(!select)return;
+ const current=select.value;
+ const contacts=(Array.isArray(birthdays)?birthdays:[])
+  .map(b=>({name:[b.first_name,b.last_name].filter(Boolean).join(' ').trim(),phone:String(b.phone||'').trim()}))
+  .filter(c=>c.name&&normalizeWhatsAppPhone(c.phone));
+ select.innerHTML='<option value="">Scrivi nome e numero qui sotto</option>'+contacts.map((c,i)=>'<option value="'+i+'">'+esc(c.name)+' · '+esc(c.phone)+'</option>').join('');
+ select.value=[...select.options].some(o=>o.value===current)?current:'';
+ select.onchange=()=>{
+  const contact=contacts[Number(select.value)];
+  if(!contact)return;
+  document.getElementById('scheduledMessageName').value=contact.name;
+  document.getElementById('scheduledMessagePhone').value=contact.phone;
+ };
+}
+function resetScheduledMessageForm(){
+ const form=document.getElementById('scheduledMessageForm');
+ if(!form)return;
+ form.reset();
+ editingScheduledMessageId=null;
+ scheduledMessageTemplate='buongiorno';
+ markScheduledMessageTemplate();
+ document.getElementById('scheduledMessageText').value=SCHEDULED_MESSAGE_TEMPLATES.buongiorno;
+ const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);
+ document.getElementById('scheduledMessageDate').value=iso(tomorrow);
+ document.getElementById('scheduledMessageTime').value='08:00';
+ document.getElementById('scheduledMessageRepeat').value='none';
+ document.getElementById('scheduledMessageActive').checked=true;
+ document.getElementById('scheduledMessageFormTitle').textContent='Nuovo messaggio programmato';
+ document.getElementById('scheduledMessageSave').textContent='Salva messaggio';
+ document.getElementById('scheduledMessageCancel').hidden=true;
+ fillScheduledMessageContacts();
+}
+function renderScheduledMessagesWorkspace(){
+ const list=document.getElementById('scheduledMessagesList');
+ if(!list)return;
+ fillScheduledMessageContacts();
+ if(!scheduledMessages.length){
+  list.className='empty';
+  list.innerHTML='Nessun messaggio programmato. Crea il primo qui sopra, ad esempio un buongiorno per domani alle 8:00.';
+  return;
+ }
+ const now=new Date();
+ const sorted=scheduledMessages.slice().sort((a,b)=>{
+  const rank=item=>{
+   const next=scheduledMessageNextOccurrence(item,now);
+   if(item.active===false)return 2;
+   if(!next||next<=now)return 1;
+   return 0;
+  };
+  const byRank=rank(a)-rank(b);
+  if(byRank)return byRank;
+  const nextA=scheduledMessageNextOccurrence(a,now),nextB=scheduledMessageNextOccurrence(b,now);
+  return (nextA?nextA.getTime():Infinity)-(nextB?nextB.getTime():Infinity);
+ });
+ list.className='';
+ list.innerHTML=sorted.map(item=>{
+  const url=scheduledMessageWhatsAppUrl(item);
+  const paused=item.active===false;
+  return '<div class="message-row'+(paused?' message-paused':'')+'"><div class="message-main">'
+   +'<strong>'+esc(SCHEDULED_MESSAGE_TEMPLATE_LABELS[item.template]||'💬 Messaggio')+' per '+esc(item.name)+'</strong>'
+   +'<div class="message-meta">'+esc(scheduledMessageNextLabel(item))+' · '+esc(SCHEDULED_MESSAGE_REPEAT_LABELS[item.repeat]||'Una volta')+(paused?' · ⏸ In pausa':' · ✅ Attivo')+'</div>'
+   +'<div class="message-text">'+esc(scheduledMessageResolvedText(item))+'</div></div>'
+   +'<div class="message-actions">'
+   +(url?'<a href="'+url+'" aria-label="Apri WhatsApp per '+esc(item.name)+'">Apri WhatsApp</a>':'')
+   +'<button type="button" class="secondary" data-message-action="toggle" data-id="'+esc(item.id)+'">'+(paused?'Riattiva':'Pausa')+'</button>'
+   +'<button type="button" class="secondary" data-message-action="edit" data-id="'+esc(item.id)+'">Modifica</button>'
+   +'<button type="button" class="secondary" data-message-action="delete" data-id="'+esc(item.id)+'">Elimina</button>'
+   +'</div></div>';
+ }).join('');
+}
+(function(){
+ const form=document.getElementById('scheduledMessageForm');
+ if(!form)return;
+ resetScheduledMessageForm();
+ renderScheduledMessagesWorkspace();
+ document.querySelectorAll('[data-message-template]').forEach(button=>{
+  button.addEventListener('click',()=>{
+   scheduledMessageTemplate=button.dataset.messageTemplate;
+   markScheduledMessageTemplate();
+   const text=document.getElementById('scheduledMessageText');
+   if(scheduledMessageTemplate!=='personalizzato')text.value=SCHEDULED_MESSAGE_TEMPLATES[scheduledMessageTemplate]||'';
+   text.focus();
+  });
+ });
+ form.addEventListener('submit',event=>{
+  event.preventDefault();
+  const name=document.getElementById('scheduledMessageName').value.trim();
+  const phone=document.getElementById('scheduledMessagePhone').value.trim();
+  const message=document.getElementById('scheduledMessageText').value.trim();
+  const date=document.getElementById('scheduledMessageDate').value;
+  const time=document.getElementById('scheduledMessageTime').value;
+  const repeat=document.getElementById('scheduledMessageRepeat').value;
+  const active=document.getElementById('scheduledMessageActive').checked;
+  const fail=(text,fieldId)=>{setScheduledMessageStatus(text,'error');document.getElementById(fieldId)?.focus();};
+  if(!name)return fail('Manca il nome della persona: scrivilo qui sopra.','scheduledMessageName');
+  if(!phone)return fail('Manca il numero WhatsApp di '+name+': senza numero la notifica non può aprire WhatsApp.','scheduledMessagePhone');
+  if(!normalizeWhatsAppPhone(phone))return fail('Il numero WhatsApp non sembra valido: controllalo, ad esempio 333 1234567 oppure +39 333 1234567.','scheduledMessagePhone');
+  if(!message)return fail('Manca il testo del messaggio: scrivi cosa vuoi mandare a '+name+'.','scheduledMessageText');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return fail('Scegli il giorno in cui deve arrivare la notifica.','scheduledMessageDate');
+  if(!/^\d{2}:\d{2}$/.test(time))return fail('Scegli l’ora in cui deve arrivare la notifica.','scheduledMessageTime');
+  const data={template:scheduledMessageTemplate,name,phone,message,date,time,repeat,active};
+  const next=scheduledMessageNextOccurrence(data);
+  if(active&&repeat==='none'&&next&&next<=new Date()){
+   return fail('Questo giorno e questa ora sono già passati: scegli un momento futuro, ad esempio domani alle 8:00.','scheduledMessageDate');
+  }
+  let saved;
+  if(editingScheduledMessageId){
+   saved=scheduledMessages.find(x=>x.id===editingScheduledMessageId);
+   if(saved)Object.assign(saved,data);
+  }
+  if(!saved){
+   saved={id:'message-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),...data,createdAt:new Date().toISOString()};
+   scheduledMessages.push(saved);
+  }
+  saveScheduledMessages();
+  resetScheduledMessageForm();
+  renderScheduledMessagesWorkspace();
+  setScheduledMessageStatus(active
+   ?'Fatto! '+scheduledMessageNextLabel(saved)+'. Tocca Invia messaggio nella notifica: si apre WhatsApp con il testo già pronto, poi premi invio tu.'
+   :'Messaggio salvato in pausa: non arriverà nessuna notifica finché non lo riattivi.','ok');
+ });
+ document.getElementById('scheduledMessageCancel').addEventListener('click',()=>{
+  resetScheduledMessageForm();
+  setScheduledMessageStatus('Modifica annullata.','ok');
+ });
+ document.getElementById('messagesWorkspace').addEventListener('click',event=>{
+  const button=event.target.closest('[data-message-action]');
+  if(!button)return;
+  const item=scheduledMessages.find(x=>x.id===button.dataset.id);
+  if(!item)return;
+  const action=button.dataset.messageAction;
+  if(action==='toggle'){
+   item.active=item.active===false;
+   saveScheduledMessages();
+   renderScheduledMessagesWorkspace();
+   setScheduledMessageStatus(item.active?'Messaggio riattivato. '+scheduledMessageNextLabel(item)+'.':'Messaggio messo in pausa: la notifica programmata è stata annullata.','ok');
+  }else if(action==='edit'){
+   editingScheduledMessageId=item.id;
+   scheduledMessageTemplate=SCHEDULED_MESSAGE_TEMPLATES[item.template]!==undefined?item.template:'personalizzato';
+   markScheduledMessageTemplate();
+   document.getElementById('scheduledMessageName').value=item.name||'';
+   document.getElementById('scheduledMessagePhone').value=item.phone||'';
+   document.getElementById('scheduledMessageText').value=item.message||'';
+   document.getElementById('scheduledMessageDate').value=item.date||'';
+   document.getElementById('scheduledMessageTime').value=item.time||'08:00';
+   document.getElementById('scheduledMessageRepeat').value=item.repeat||'none';
+   document.getElementById('scheduledMessageActive').checked=item.active!==false;
+   document.getElementById('scheduledMessageFormTitle').textContent='Modifica messaggio programmato';
+   document.getElementById('scheduledMessageSave').textContent='Salva modifiche';
+   document.getElementById('scheduledMessageCancel').hidden=false;
+   setScheduledMessageStatus('Stai modificando il messaggio per '+item.name+': cambia quello che vuoi e salva.','ok');
+   document.getElementById('scheduledMessageName').focus();
+   form.scrollIntoView({behavior:'smooth',block:'start'});
+  }else if(action==='delete'){
+   if(!confirm('Eliminare il messaggio programmato per '+item.name+'?'))return;
+   scheduledMessages=scheduledMessages.filter(x=>x.id!==item.id);
+   if(editingScheduledMessageId===item.id)resetScheduledMessageForm();
+   saveScheduledMessages();
+   renderScheduledMessagesWorkspace();
+   setScheduledMessageStatus('Messaggio eliminato e notifica annullata.','ok');
+  }
+ });
+})();

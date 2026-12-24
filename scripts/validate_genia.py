@@ -117,4 +117,28 @@ strings = (ROOT / "android-widget/app/src/main/res/values/strings.xml").read_tex
 if "Giemia Calendario" not in strings:
     raise SystemExit("Controllo regressione fallito: etichetta launcher non è Giemia Calendario")
 
+# Regressioni 2.4.6: Messaggi programmati WhatsApp (come i compleanni, ma liberi).
+for marker in ("Messaggi programmati", 'data-genia-section="messages"', 'id="messagesWorkspace"',
+               'id="scheduledMessageForm"', 'data-message-template="buongiorno"',
+               "Tocca <strong>Invia messaggio</strong>: si apre WhatsApp con il testo già pronto, poi premi invio tu",
+               'id="backHomeMessages"'):
+    if marker not in html:
+        raise SystemExit(f"Controllo regressione fallito: marker messaggi programmati mancante in index.html: {marker}")
+for marker in ("giemia_scheduled_messages_v1", "SCHEDULED_MESSAGE_TEMPLATES", "scheduledMessageResolvedText",
+               "scheduledMessageNextOccurrence", "renderScheduledMessagesWorkspace",
+               "messages:nativeMessages", "phone:normalizeWhatsAppPhone(m.phone)",
+               "message:scheduledMessageResolvedText(m)", "data-message-action"):
+    if marker not in application:
+        raise SystemExit(f"Controllo regressione fallito: marker messaggi programmati mancante in app.js: {marker}")
+scheduler = (ROOT / "android-widget/app/src/main/java/it/genia/widget/NativeReminderScheduler.java").read_text(encoding="utf-8")
+for marker in ('"messages"', "nextMessageOccurrence", '"message"', "message_phone", "message_text",
+               "message_notification_id", "giemia://message/"):
+    if marker not in scheduler:
+        raise SystemExit(f"Controllo regressione fallito: marker scheduler messaggi mancante: {marker}")
+for marker in ('"message".equals(kind)', "Messaggio per ", "Invia messaggio",
+               "si apre WhatsApp con il testo già pronto, poi premi invio tu",
+               '"messages"', "addAction"):
+    if marker not in receiver:
+        raise SystemExit(f"Controllo regressione fallito: marker notifica messaggi mancante: {marker}")
+
 print(f"OK: {len(parser.scripts)} script inline, service worker e manifest validati.")

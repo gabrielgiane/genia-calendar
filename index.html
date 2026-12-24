@@ -613,6 +613,30 @@ input::placeholder,textarea::placeholder{color:#7286ab}
   .today-card{padding:13px 14px}
 }
 @media(prefers-reduced-motion:reduce){.genia-ai .spark{animation:none}}
+
+/* Messaggi programmati WhatsApp */
+.message-templates{display:flex;gap:7px;flex-wrap:wrap;margin:4px 0 2px}
+.message-templates button{min-height:40px;padding:8px 13px;border-radius:999px;font-size:13px;font-weight:650;
+  background:#ffffff10;border:1px solid #ffffff26;color:#dceaff;box-shadow:none}
+.message-templates button.active{background:linear-gradient(135deg,#2f8b68,#3fd6b5);border-color:#3fd6b5;color:#06231a}
+.message-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:13px;margin:0 0 10px;
+  border:1px solid var(--line);border-radius:14px;background:#101c33}
+.message-row:last-child{margin-bottom:0}
+.message-main{min-width:0;flex:1}.message-main strong{display:block;overflow-wrap:anywhere}
+.message-meta{font-size:12px;color:var(--muted);margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere}
+.message-text{font-size:13px;margin-top:7px;padding:9px 11px;border-radius:10px;background:#0b1529;
+  border:1px solid #31466e;white-space:pre-wrap;overflow-wrap:anywhere}
+.message-actions{display:flex;gap:5px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.message-actions button,.message-actions a{padding:8px 10px;min-height:38px;font-size:12px;border-radius:11px;
+  display:inline-flex;align-items:center;text-decoration:none;font-weight:650}
+.message-actions a{background:linear-gradient(135deg,#2f8b68,#3fd6b5);color:#06231a}
+.message-paused{opacity:.65}
+.message-status{font-size:13px;margin-top:11px;padding:10px 12px;border-radius:11px;display:none}
+.message-status.show{display:block}
+.message-status.ok{background:#12352899;border:1px solid #2c6b52;color:#b9f2dc}
+.message-status.error{background:#4a1f2899;border:1px solid #a8323c;color:#ffd7da}
+.message-active-label{display:flex;align-items:center;gap:8px;margin-top:13px;font-size:14px}
+.message-active-label input{width:auto;flex:none}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -656,6 +680,7 @@ input::placeholder,textarea::placeholder{color:#7286ab}
     <button class="secondary addcal" type="button" data-genia-section="birthdays">🎂 Compleanni</button>
     <button class="secondary addcal" type="button" data-genia-section="cycle">♡ Ciclo mestruale</button>
     <button class="secondary addcal" type="button" data-genia-section="deadlines">⏳ Scadenze</button>
+    <button class="secondary addcal" type="button" data-genia-section="messages">💬 Messaggi programmati</button>
   </section>
   <div class="drawer-divider"></div>
   <h2>I tuoi calendari</h2>
@@ -786,6 +811,7 @@ input::placeholder,textarea::placeholder{color:#7286ab}
       <button class="home-tile" type="button" data-genia-section="workshifts"><span class="tile-icon">◷</span><strong>Turni di lavoro</strong><small>Settimana, archivio e ore lavorate</small><span class="tile-arrow">Apri →</span></button>
       <button class="home-tile" type="button" data-genia-section="cycle"><span class="tile-icon">♡</span><strong>Ciclo mestruale</strong><small>Profili, storico e previsioni indicative</small><span class="tile-arrow">Apri →</span></button>
       <button class="home-tile" type="button" data-genia-section="deadlines"><span class="tile-icon">◷</span><strong>Scadenze</strong><small>Pagamenti, rinnovi e avvisi</small><span class="tile-arrow">Apri →</span></button>
+      <button class="home-tile" type="button" data-genia-section="messages"><span class="tile-icon">💬</span><strong>Messaggi programmati</strong><small>Buongiorno e altri messaggi WhatsApp pronti</small><span class="tile-arrow">Apri →</span></button>
     </div>
   </section>
   <section id="birthdaysWorkspace" class="feature-workspace" hidden>
@@ -856,6 +882,43 @@ input::placeholder,textarea::placeholder{color:#7286ab}
     <div class="subpanel" style="margin-top:14px"><h3>Scadute</h3><div id="deadlinesOverdue" class="empty">Nessuna scadenza scaduta.</div></div>
     <div class="subpanel" style="margin-top:14px"><h3>Completate</h3><div id="deadlinesCompleted" class="empty">Nessuna scadenza completata.</div></div>
     <p class="notice">Le scadenze sono salvate su questo dispositivo, non vengono inviate a Google Calendar e le notifiche arrivano dall’app Android.</p>
+  </section>
+  <section id="messagesWorkspace" class="feature-workspace" hidden>
+    <div class="workspace-head"><button class="secondary" type="button" id="backHomeMessages">← Home</button><div><h2>Messaggi programmati</h2><p>Prepara un messaggio WhatsApp per un giorno e un’ora precisi, come per i compleanni.</p></div></div>
+    <div class="subpanel">
+      <h3 id="scheduledMessageFormTitle">Nuovo messaggio programmato</h3>
+      <p class="muted">Scegli il tipo, la persona e il giorno: alla data e ora scelte arriva una notifica. Tocca <strong>Invia messaggio</strong>: si apre WhatsApp con il testo già pronto, poi premi invio tu. WhatsApp non permette l’invio automatico.</p>
+      <form id="scheduledMessageForm">
+        <label>Tipo di messaggio</label>
+        <div class="message-templates" id="scheduledMessageTemplates" role="group" aria-label="Tipo di messaggio">
+          <button type="button" data-message-template="buongiorno">☀️ Buongiorno</button>
+          <button type="button" data-message-template="buonanotte">🌙 Buonanotte</button>
+          <button type="button" data-message-template="auguri">🎉 Auguri</button>
+          <button type="button" data-message-template="grazie">🙏 Grazie</button>
+          <button type="button" data-message-template="promemoria">⏰ Promemoria</button>
+          <button type="button" data-message-template="personalizzato">✏️ Personalizzato</button>
+        </div>
+        <label for="scheduledMessageContact">Persona già nei compleanni (facoltativo)</label>
+        <select id="scheduledMessageContact"><option value="">Scrivi nome e numero qui sotto</option></select>
+        <div class="formgrid">
+          <div><label for="scheduledMessageName">Nome della persona</label><input id="scheduledMessageName" maxlength="100" placeholder="Es. Maria" required></div>
+          <div><label for="scheduledMessagePhone">Numero WhatsApp</label><input id="scheduledMessagePhone" type="tel" placeholder="Es. 333 1234567" required></div>
+        </div>
+        <label for="scheduledMessageText">Messaggio già scritto</label>
+        <textarea id="scheduledMessageText" rows="3" maxlength="1000" placeholder="Es. Buongiorno {nome}! ☀️" required></textarea>
+        <div class="notice">Puoi scrivere <strong>{nome}</strong> nel messaggio: verrà sostituito con il nome della persona.</div>
+        <div class="formgrid">
+          <div><label for="scheduledMessageDate">Giorno</label><input id="scheduledMessageDate" type="date" required></div>
+          <div><label for="scheduledMessageTime">Ora della notifica</label><input id="scheduledMessageTime" type="time" value="08:00" required></div>
+          <div class="wide"><label for="scheduledMessageRepeat">Ripetizione</label><select id="scheduledMessageRepeat"><option value="none">Una volta</option><option value="daily">Ogni giorno</option><option value="weekly">Ogni settimana</option><option value="monthly">Ogni mese</option><option value="yearly">Ogni anno</option></select></div>
+        </div>
+        <label class="message-active-label"><input id="scheduledMessageActive" type="checkbox" checked> Attivo (arriva la notifica)</label>
+        <div class="message-status" id="scheduledMessageStatus" role="status" aria-live="polite"></div>
+        <div class="form-actions"><button type="submit" id="scheduledMessageSave">Salva messaggio</button><button type="button" class="secondary" id="scheduledMessageCancel" hidden>Annulla modifica</button></div>
+      </form>
+    </div>
+    <div class="subpanel" style="margin-top:14px"><h3>I tuoi messaggi programmati</h3><div id="scheduledMessagesList" class="empty">Nessun messaggio programmato. Crea il primo qui sopra, ad esempio un buongiorno per domani alle 8:00.</div></div>
+    <p class="notice">I messaggi programmati sono salvati su questo dispositivo (come le scadenze) e sono inclusi nella copia di sicurezza. Le notifiche arrivano dall’app Android: assicurati che le notifiche di Giemia Calendario siano attive.</p>
   </section>
   <section id="calendarWorkspace" class="feature-workspace" hidden>
     <div class="workspace-head"><button class="secondary" type="button" id="backHomeCalendar">← Home</button><div><h2>Calendario</h2><p>Appuntamenti, impegni e sincronizzazione.</p></div></div>

@@ -108,6 +108,33 @@ public final class NativeReminderScheduler {
                 }
             }
 
+            // Messaggi programmati WhatsApp: stessa logica dei compleanni,
+            // ma con data, ora e ripetizione scelte dall'utente. Telefono e
+            // messaggio arrivano già pronti da app.js; la notifica apre
+            // WhatsApp con il testo già scritto (invio manuale).
+            JSONArray messages = root.optJSONArray("messages");
+            if (messages != null) for (int i = 0; i < messages.length(); i++) {
+                JSONObject item = messages.optJSONObject(i);
+                if (item == null) continue;
+                String id = item.optString("id", "");
+                long triggerAt = nextMessageOccurrence(item.optString("date", ""),
+                        item.optString("time", ""), item.optString("repeat", "none"), now);
+                if (id.isEmpty() || triggerAt <= now) continue;
+                int requestCode = ("message:" + id + ":" + triggerAt).hashCode() & 0x7fffffff;
+                Intent intent = new Intent(app, NativeReminderReceiver.class);
+                intent.putExtra("kind", "message");
+                intent.putExtra("message_id", id);
+                intent.putExtra("message_name", item.optString("name", ""));
+                intent.putExtra("message_phone", item.optString("phone", ""));
+                intent.putExtra("message_text", item.optString("message", ""));
+                intent.putExtra("message_repeat", item.optString("repeat", "none"));
+                intent.putExtra("message_notification_id", requestCode);
+                intent.setData(android.net.Uri.parse("giemia://message/"
+                        + android.net.Uri.encode(id) + "/" + triggerAt));
+                schedule(app, alarms, intent, requestCode, triggerAt);
+                scheduled.put(requestCode);
+            }
+
             JSONObject summary = root.optJSONObject("summary");
             if (summary != null && summary.optBoolean("enabled", false)) {
                 String time = summary.optString("time", "08:00");
@@ -142,6 +169,58 @@ public final class NativeReminderScheduler {
     private static boolean containsDay(JSONArray days, int day) {
         for (int i = 0; i < days.length(); i++) if (days.optInt(i, -1) == day) return true;
         return false;
+    }
+
+    // Prossima occorrenza di un messaggio programmato. Per le ripetizioni
+    // avanza finché non supera "now": così, dopo l'avviso, il risincronizza
+    // programma automaticamente l'occorrenza successiva.
+    static long nextMessageOccurrence(String date, String time, String repeat, long now) {
+        try {
+            String[] dateParts = date.split("-");
+            String[] timeParts = time.split(":");
+            int year = Integer.parseInt(dateParts[0]);
+            int month = Integer.parseInt(dateParts[1]) - 1;
+            int day = Integer.parseInt(dateParts[2]);
+            int hour = Integer.parseInt(timeParts[0]);
+            int minute = Integer.parseInt(timeParts[1]);
+            Calendar target = Calendar.getInstance();
+            target.set(Calendar.YEAR, year);
+            target.set(Calendar.MONTH, month);
+            target.set(Calendar.DAY_OF_MONTH, day);
+            target.set(Calendar.HOUR_OF_DAY, hour);
+            target.set(Calendar.MINUTE, minute);
+            target.set(Calendar.SECOND, 0);
+            target.set(Calendar.MILLISECOND, 0);
+            if (!"daily".equals(repeat) && !"weekly".equals(repeat)
+                    && !"monthly".equals(repeat) && !"yearly".equals(repeat)) {
+                return target.getTimeInMillis();
+            }
+            int guard = 0;
+            while (target.getTimeInMillis() <= now && guard < 5000) {
+                guard++;
+                if ("daily".equals(repeat)) {
+                    target.add(Calendar.DAY_OF_YEAR, 1);
+                } else if ("weekly".equals(repeat)) {
+                    target.add(Calendar.DAY_OF_YEAR, 7);
+                } else if ("monthly".equals(repeat)) {
+                    target.set(Calendar.DAY_OF_MONTH, 1);
+                    target.add(Calendar.MONTH, 1);
+                    int maxDay = target.getActualMaximum(Calendar.DAY_OF_MONTH);
+                    target.set(Calendar.DAY_OF_MONTH, Math.min(day, maxDay));
+                } else { // yearly
+                    target.set(Calendar.DAY_OF_MONTH, 1);
+                    target.set(Calendar.MONTH, month);
+                    target.add(Calendar.YEAR, 1);
+                    int maxDay = target.getActualMaximum(Calendar.DAY_OF_MONTH);
+                    target.set(Calendar.DAY_OF_MONTH, Math.min(day, maxDay));
+                }
+                target.set(Calendar.HOUR_OF_DAY, hour);
+                target.set(Calendar.MINUTE, minute);
+                target.set(Calendar.SECOND, 0);
+                target.set(Calendar.MILLISECOND, 0);
+            }
+            return target.getTimeInMillis();
+        } catch (Exception ignored) { return 0; }
     }
 
     private static long nextBirthdayAtSeven(String birthDate, long now) {

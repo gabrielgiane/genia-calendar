@@ -68,6 +68,51 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
             NativeReminderScheduler.rescheduleAfterBoot(context);
             return;
         }
+        if ("message".equals(kind)) {
+            String messageId = intent.getStringExtra("message_id");
+            String name = intent.getStringExtra("message_name");
+            String displayName = name == null || name.trim().isEmpty() ? "una persona" : name.trim();
+            String phone = normalizeWhatsAppPhone(intent.getStringExtra("message_phone"));
+            String text = intent.getStringExtra("message_text");
+            if (text == null) text = "";
+            text = text.trim();
+            int notificationId = intent.getIntExtra("message_notification_id", 0);
+            if (notificationId == 0) {
+                notificationId = ("message:" + messageId + ":"
+                        + System.currentTimeMillis()).hashCode() & 0x7fffffff;
+            }
+            Intent open;
+            String actionLabel;
+            String body;
+            if (!phone.isEmpty()) {
+                // Tocco sulla notifica o pulsante "Invia messaggio": apre
+                // WhatsApp sulla chat con il testo già scritto, pronto da
+                // inviare a mano (WhatsApp non permette l'invio automatico).
+                Uri whatsappUri = Uri.parse("https://wa.me/" + phone + "?text=" + Uri.encode(text));
+                open = new Intent(Intent.ACTION_VIEW, whatsappUri);
+                if (isWhatsAppInstalled(context)) open.setPackage("com.whatsapp");
+                actionLabel = "Invia messaggio";
+                body = (text.isEmpty() ? "" : "“" + text + "”\n")
+                        + "Tocca Invia messaggio: si apre WhatsApp con il testo già pronto, poi premi invio tu.";
+            } else {
+                // Senza numero valido: apri la sezione Messaggi programmati
+                // per correggere il numero, invece di non fare nulla.
+                open = new Intent(context, MainActivity.class);
+                open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                open.putExtra("genia_open_section", "messages");
+                open.setData(Uri.parse("giemia://message-open/"
+                        + Uri.encode(String.valueOf(messageId)) + "/" + notificationId));
+                actionLabel = "Apri messaggi";
+                body = "Manca un numero WhatsApp valido per " + displayName
+                        + ". Tocca per aprire i Messaggi programmati e correggerlo.";
+            }
+            showWithIntent(context, "Messaggio per " + displayName + " 💬",
+                    body, open, notificationId, actionLabel, open);
+            // Ripetizioni: riprogramma la prossima occorrenza dal payload
+            // salvato (per "una volta" l'occorrenza passata viene saltata).
+            NativeReminderScheduler.rescheduleAfterBoot(context);
+            return;
+        }
         if ("deadline".equals(kind)) {
             String title = intent.getStringExtra("deadline_title");
             int days = intent.getIntExtra("deadline_days", 0);
@@ -175,12 +220,17 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
     }
 
     private static void showWithIntent(Context context, String title, String body, Intent open, int id) {
+        showWithIntent(context, title, body, open, id, null, null);
+    }
+
+    private static void showWithIntent(Context context, String title, String body, Intent open, int id,
+                                       String actionLabel, Intent actionIntent) {
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Promemoria e avvisi Giemia Calendario",
                     NotificationManager.IMPORTANCE_HIGH);
-            channel.setDescription("Promemoria locali, scadenze, compleanni e riepiloghi di Giemia Calendario.");
+            channel.setDescription("Promemoria locali, scadenze, compleanni, messaggi programmati e riepiloghi di Giemia Calendario.");
             channel.enableVibration(true);
             manager.createNotificationChannel(channel);
         }
@@ -188,12 +238,21 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(context, CHANNEL_ID) : new Notification.Builder(context);
-        Notification notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+        builder.setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle(title).setContentText(body).setAutoCancel(true)
                 .setContentIntent(pending).setCategory(Notification.CATEGORY_REMINDER)
                 .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setColor(0xFF5B9CFF).setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setPriority(Notification.PRIORITY_HIGH).build();
-        manager.notify(id, notification);
+                .setPriority(Notification.PRIORITY_HIGH);
+        if (actionLabel != null && actionIntent != null) {
+            // Pulsante d'azione (es. "Invia messaggio"): stesso percorso del
+            // tocco sulla notifica, ma PendingIntent distinto.
+            PendingIntent actionPending = PendingIntent.getActivity(context,
+                    (id ^ 0x5eed) & 0x7fffffff, actionIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            builder.addAction(new Notification.Action.Builder(
+                    android.R.drawable.ic_menu_send, actionLabel, actionPending).build());
+        }
+        manager.notify(id, builder.build());
     }
 }
