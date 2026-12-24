@@ -8,6 +8,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit, unquote
 import json
+import re
 import subprocess
 import tempfile
 
@@ -91,8 +92,91 @@ json.loads(MANIFEST.read_text(encoding="utf-8"))
 html = INDEX.read_text(encoding="utf-8")
 application = (ROOT / "app.js").read_text(encoding="utf-8")
 combined = html + application
-for marker in ("<html lang=\"it\"", "Giemia AI", "geniaHandleNativeAuthCallback"):
+for marker in ("<html lang=\"it\"", "Giemia Calendario", "geniaHandleNativeAuthCallback"):
     if marker not in combined:
         raise SystemExit(f"Controllo regressione fallito: marker mancante: {marker}")
+
+# Regressioni 2.4.6: nome "Giemia Calendario" e compleanno -> WhatsApp.
+manifest_data = json.loads(MANIFEST.read_text(encoding="utf-8"))
+if manifest_data.get("name") != "Giemia Calendario":
+    raise SystemExit("Controllo regressione fallito: nome manifest non è Giemia Calendario")
+if "<title>Giemia Calendario</title>" not in html:
+    raise SystemExit("Controllo regressione fallito: titolo pagina non è Giemia Calendario")
+if re.search(r"Giemia Calendar(?!io)", combined):
+    raise SystemExit("Controllo regressione fallito: resta il vecchio nome Giemia Calendar")
+for marker in ("normalizeWhatsAppPhone", "birthdayWhatsAppUrl", "geniaOpenNativeSection",
+               "phone:normalizeWhatsAppPhone(b.phone)", "message:birthdayWhatsAppMessage(b)"):
+    if marker not in application:
+        raise SystemExit(f"Controllo regressione fallito: marker compleanni mancante: {marker}")
+receiver = (ROOT / "android-widget/app/src/main/java/it/genia/widget/NativeReminderReceiver.java").read_text(encoding="utf-8")
+for marker in ("https://wa.me/", "birthday_phone", "birthday_message", "birthday_notification_id",
+               "genia_open_section", "com.whatsapp"):
+    if marker not in receiver:
+        raise SystemExit(f"Controllo regressione fallito: marker notifica Android mancante: {marker}")
+strings = (ROOT / "android-widget/app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
+if "Giemia Calendario" not in strings:
+    raise SystemExit("Controllo regressione fallito: etichetta launcher non è Giemia Calendario")
+
+# Regressioni 2.4.6: Messaggi programmati WhatsApp (come i compleanni, ma liberi).
+for marker in ("Messaggi programmati", 'data-genia-section="messages"', 'id="messagesWorkspace"',
+               'id="scheduledMessageForm"', 'data-message-template="buongiorno"',
+               "Tocca <strong>Invia messaggio</strong>: si apre WhatsApp con il testo già pronto, poi premi invio tu",
+               'id="backHomeMessages"'):
+    if marker not in html:
+        raise SystemExit(f"Controllo regressione fallito: marker messaggi programmati mancante in index.html: {marker}")
+for marker in ("giemia_scheduled_messages_v1", "SCHEDULED_MESSAGE_TEMPLATES", "scheduledMessageResolvedText",
+               "scheduledMessageNextOccurrence", "renderScheduledMessagesWorkspace",
+               "messages:nativeMessages", "phone:normalizeWhatsAppPhone(m.phone)",
+               "message:scheduledMessageResolvedText(m)", "data-message-action"):
+    if marker not in application:
+        raise SystemExit(f"Controllo regressione fallito: marker messaggi programmati mancante in app.js: {marker}")
+scheduler = (ROOT / "android-widget/app/src/main/java/it/genia/widget/NativeReminderScheduler.java").read_text(encoding="utf-8")
+for marker in ('"messages"', "nextMessageOccurrence", '"message"', "message_phone", "message_text",
+               "message_notification_id", "giemia://message/"):
+    if marker not in scheduler:
+        raise SystemExit(f"Controllo regressione fallito: marker scheduler messaggi mancante: {marker}")
+for marker in ('"message".equals(kind)', "Messaggio per ", "Invia messaggio",
+               "si apre WhatsApp con il testo già pronto, poi premi invio tu",
+               '"messages"', "addAction"):
+    if marker not in receiver:
+        raise SystemExit(f"Controllo regressione fallito: marker notifica messaggi mancante: {marker}")
+
+# Regressioni 2.4.6: correzioni analisi "solite regole" (offline, Indietro,
+# widget, backup, notifiche, scheda Oggi, nomi coerenti).
+for marker in ("let calendarNotificationSettings=readLocal('genia_calendar_notification_settings'",
+               "window.geniaHandleBack", "geniaCurrentView", "giemia_cycle_profiles_v1",
+               "giemia-calendario-backup-", "friendlyErrorMessage",
+               "getNotificationStatus", "openNotificationSettings",
+               "geniaOpenNativeEvent", "renderTodaySummary()"):
+    if marker not in application:
+        raise SystemExit(f"Controllo regressione fallito: marker correzioni mancante in app.js: {marker}")
+for marker in ("＋ Aggiungi turni", "data-open-deadline-form", "Apri impostazioni notifiche"):
+    if marker not in html:
+        raise SystemExit(f"Controllo regressione fallito: marker correzioni mancante in index.html: {marker}")
+if "Chat rapido con Giemia AI" in combined:
+    raise SystemExit("Controllo regressione fallito: restano testi vecchi incoerenti")
+# Il testo Chrome resta solo per il browser: in app Android lo sostituisce
+# updateNotificationIntroText() con il permesso notifiche Android.
+if "updateNotificationIntroText" not in application or "permesso notifiche Android" not in application:
+    raise SystemExit("Controllo regressione fallito: testo notifiche per contesto mancante")
+android_manifest = (ROOT / "android-widget/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+for marker in (".GeniaWidgetProvider", "android.appwidget.action.APPWIDGET_UPDATE",
+               "android.appwidget.provider", "@xml/genia_widget_info"):
+    if marker not in android_manifest:
+        raise SystemExit(f"Controllo regressione fallito: receiver widget mancante nel manifest: {marker}")
+main_activity = (ROOT / "android-widget/app/src/main/java/it/genia/widget/MainActivity.java").read_text(encoding="utf-8")
+for marker in ("setDownloadListener", "geniaHandleBack", "getNotificationStatus",
+               "openNotificationSettings", "saveBase64Download", "giemia-calendario-backup-"):
+    if marker not in main_activity:
+        raise SystemExit(f"Controllo regressione fallito: marker correzioni mancante in MainActivity: {marker}")
+if "GIEMIA AI" in main_activity or "Chat rapido" in main_activity:
+    raise SystemExit("Controllo regressione fallito: restano testi nativi vecchi")
+for marker in ("Invia auguri", '"deadlines"', "genia_open_event_date"):
+    if marker not in receiver:
+        raise SystemExit(f"Controllo regressione fallito: marker notifiche corrette mancante: {marker}")
+if "getActualMaximum(Calendar.DAY_OF_MONTH)" not in scheduler:
+    raise SystemExit("Controllo regressione fallito: compleanno 29/2 non allineato al 28/2")
+if "Parla o scrivi a Giemia" not in strings:
+    raise SystemExit("Controllo regressione fallito: descrizione widget non aggiornata")
 
 print(f"OK: {len(parser.scripts)} script inline, service worker e manifest validati.")

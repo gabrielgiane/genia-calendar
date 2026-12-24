@@ -17,7 +17,7 @@
 
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./genia-logo.jpg" type="image/svg+xml">
-<title>Giemia Calendar</title>
+<title>Giemia Calendario</title>
 <style>
 :root{--navy:#17243b;--blue:#5276c7;--pale:#edf2fb;--ink:#20283a;--muted:#748096;--line:#e7ebf2;--bg:#f6f8fc;--white:#fff;--green:#2f8b68}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
@@ -551,7 +551,7 @@ input::placeholder,textarea::placeholder{color:#7286ab}
 }
 
 /* ============================================================
-   Giemia 2.4.5 — assistente futurista/minimal, menu, Oggi
+   Giemia Calendario 2.4.6 — nome italiano e compleanni WhatsApp
    ============================================================ */
 .genia-ai{position:relative;overflow:hidden;border-radius:24px;padding:16px;
   background:radial-gradient(420px 200px at 15% -20%,#5b6cff44,transparent 60%),
@@ -595,6 +595,11 @@ input::placeholder,textarea::placeholder{color:#7286ab}
 .today-row strong{display:block;font-size:14px}
 .today-row small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
 .today-late strong{color:#ffa4a4}
+button.today-row{width:100%;text-align:left;background:transparent!important;box-shadow:none!important;color:inherit;font:inherit;cursor:pointer;border-radius:10px}
+button.today-row:hover{background:#ffffff0d!important}
+button.today-row:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.today-row>div{min-width:0;flex:1}
+.add-shifts-button{width:100%;min-height:54px;margin:0 0 8px;font-size:16px;font-weight:750}
 
 /* Menu laterale */
 .side-drawer{border-radius:0 24px 24px 0}
@@ -613,16 +618,40 @@ input::placeholder,textarea::placeholder{color:#7286ab}
   .today-card{padding:13px 14px}
 }
 @media(prefers-reduced-motion:reduce){.genia-ai .spark{animation:none}}
+
+/* Messaggi programmati WhatsApp */
+.message-templates{display:flex;gap:7px;flex-wrap:wrap;margin:4px 0 2px}
+.message-templates button{min-height:40px;padding:8px 13px;border-radius:999px;font-size:13px;font-weight:650;
+  background:#ffffff10;border:1px solid #ffffff26;color:#dceaff;box-shadow:none}
+.message-templates button.active{background:linear-gradient(135deg,#2f8b68,#3fd6b5);border-color:#3fd6b5;color:#06231a}
+.message-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:13px;margin:0 0 10px;
+  border:1px solid var(--line);border-radius:14px;background:#101c33}
+.message-row:last-child{margin-bottom:0}
+.message-main{min-width:0;flex:1}.message-main strong{display:block;overflow-wrap:anywhere}
+.message-meta{font-size:12px;color:var(--muted);margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere}
+.message-text{font-size:13px;margin-top:7px;padding:9px 11px;border-radius:10px;background:#0b1529;
+  border:1px solid #31466e;white-space:pre-wrap;overflow-wrap:anywhere}
+.message-actions{display:flex;gap:5px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.message-actions button,.message-actions a{padding:8px 10px;min-height:38px;font-size:12px;border-radius:11px;
+  display:inline-flex;align-items:center;text-decoration:none;font-weight:650}
+.message-actions a{background:linear-gradient(135deg,#2f8b68,#3fd6b5);color:#06231a}
+.message-paused{opacity:.65}
+.message-status{font-size:13px;margin-top:11px;padding:10px 12px;border-radius:11px;display:none}
+.message-status.show{display:block}
+.message-status.ok{background:#12352899;border:1px solid #2c6b52;color:#b9f2dc}
+.message-status.error{background:#4a1f2899;border:1px solid #a8323c;color:#ffd7da}
+.message-active-label{display:flex;align-items:center;gap:8px;margin-top:13px;font-size:14px}
+.message-active-label input{width:auto;flex:none}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-<header><button id="menuBtn" class="menu-button" type="button" aria-label="Apri menu" aria-expanded="false">☰</button><div class="brand"><img class="logo" src="./genia-logo.jpg" alt="Giemia AI"><div><strong>giemia</strong><small>Calendar</small></div></div><div class="authbar"><a class="secondary" href="https://github.com/gabrielgiane/genia-calendar/releases/download/genia-android-latest/genia-calendar-android.apk" style="display:inline-block;text-decoration:none;padding:9px 12px;border-radius:10px;font-size:12px;font-weight:650">Scarica Giemia AI</a><span id="accountStatus">Accesso non effettuato</span><button class="secondary" id="logoutBtn" hidden>Esci</button></div></header>
+<header><button id="menuBtn" class="menu-button" type="button" aria-label="Apri menu" aria-expanded="false">☰</button><div class="brand"><img class="logo" src="./genia-logo.jpg" alt="Giemia Calendario"><div><strong>Giemia</strong><small>Calendario</small></div></div><div class="authbar"><a class="secondary" href="https://github.com/gabrielgiane/genia-calendar/releases/download/genia-android-latest/genia-calendar-android.apk" style="display:inline-block;text-decoration:none;padding:9px 12px;border-radius:10px;font-size:12px;font-weight:650">Scarica Giemia Calendario</a><span id="accountStatus">Accesso non effettuato</span><button class="secondary" id="logoutBtn" hidden>Esci</button></div></header>
 
 <div class="auth-screen" id="authScreen">
   <div class="auth-card">
-    <div class="brand" style="margin-bottom:16px"><img class="logo" src="./genia-logo.jpg" alt="Giemia AI"><div><strong>giemia</strong><small>Calendar</small></div></div>
-    <h2 id="authTitle">Accedi a Giemia</h2>
+    <div class="brand" style="margin-bottom:16px"><img class="logo" src="./genia-logo.jpg" alt="Giemia Calendario"><div><strong>Giemia</strong><small>Calendario</small></div></div>
+    <h2 id="authTitle">Accedi a Giemia Calendario</h2>
     <p>Usa la stessa email e password su telefono e computer per ritrovare i tuoi calendari.</p>
     <label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="email" placeholder="nome@email.com">
     <label for="authPassword">Password</label>
@@ -656,6 +685,7 @@ input::placeholder,textarea::placeholder{color:#7286ab}
     <button class="secondary addcal" type="button" data-genia-section="birthdays">🎂 Compleanni</button>
     <button class="secondary addcal" type="button" data-genia-section="cycle">♡ Ciclo mestruale</button>
     <button class="secondary addcal" type="button" data-genia-section="deadlines">⏳ Scadenze</button>
+    <button class="secondary addcal" type="button" data-genia-section="messages">💬 Messaggi programmati</button>
   </section>
   <div class="drawer-divider"></div>
   <h2>I tuoi calendari</h2>
@@ -663,8 +693,9 @@ input::placeholder,textarea::placeholder{color:#7286ab}
   <button class="secondary addcal" id="addCalendar">＋ Aggiungi calendario</button>
   <div class="drawer-divider"></div>
   <section class="notification-tools"><h3>Impostazioni e notifiche</h3><p class="muted">Personalizza promemoria, riepiloghi e collegamenti del tuo account.</p>
-    <p class="muted">Attiva le notifiche su questo dispositivo. Servono un account Giemia e il permesso di Chrome.</p>
+    <p class="muted" id="notificationIntroText">Attiva le notifiche su questo dispositivo. Servono un account Giemia e il permesso di Chrome.</p>
     <button class="secondary addcal" type="button" id="enableNotifications">Attiva notifiche su questo dispositivo</button>
+    <button class="secondary addcal" type="button" id="openNotificationSettingsButton" style="margin-top:7px" hidden>Apri impostazioni notifiche</button>
     <button class="secondary addcal" type="button" id="testNotificationButton" style="margin-top:7px" disabled>Invia notifica di prova</button>
     <div class="notice" id="notificationStatus">Notifiche non ancora configurate su questo dispositivo.</div>
     <label><input id="eventNotificationsEnabled" type="checkbox" checked> Promemoria degli appuntamenti</label>
@@ -734,14 +765,14 @@ input::placeholder,textarea::placeholder{color:#7286ab}
   <div style="height:18px"></div>
 
   <div class="drawer-divider"></div>
-  <section class="drawer-update" aria-label="Aggiornamenti app"><h3>App</h3><p class="muted">Giemia 2.4.5 · La tua agenda personale.</p><a class="secondary addcal drawer-update-link" href="https://github.com/gabrielgiane/genia-calendar/releases/download/genia-android-latest/genia-calendar-android.apk">⬇ Scarica l’ultima versione Android</a></section>
+  <section class="drawer-update" aria-label="Aggiornamenti app"><h3>App</h3><p class="muted">Giemia Calendario 2.4.6 · La tua agenda personale.</p><a class="secondary addcal drawer-update-link" href="https://github.com/gabrielgiane/genia-calendar/releases/download/genia-android-latest/genia-calendar-android.apk">⬇ Scarica l’ultima versione Android</a></section>
 </aside>
 <div class="drawer-backdrop" id="drawerBackdrop"></div>
 <section class="mainpanel">
   <section class="genia-ai" id="geniaAI">
     <div class="genia-ai-head">
       <div class="spark">✦</div>
-      <div style="flex:1;min-width:0"><div class="genia-ai-title">Giemia AI</div><div class="genia-ai-sub">Assistente personale · chat e messaggi vocali</div></div>
+      <div style="flex:1;min-width:0"><div class="genia-ai-title">Giemia</div><div class="genia-ai-sub">Assistente personale · chat e messaggi vocali</div></div>
       <button id="geniaAIHistoryToggle" class="secondary" type="button" aria-label="Apri conversazioni" title="Conversazioni" style="padding:7px 10px;min-height:38px;white-space:nowrap">☰ Chat</button>
     </div>
     <div class="genia-ai-conversations" id="geniaAIConversations" hidden>
@@ -755,7 +786,7 @@ input::placeholder,textarea::placeholder{color:#7286ab}
     <div class="genia-ai-chips" aria-label="Suggerimenti rapidi">
       <button type="button" data-ai-prompt="Cosa ho in programma oggi?">✦ Cosa ho oggi?</button>
       <button type="button" data-ai-prompt="Quali turni ho questa settimana?">◷ Turni della settimana</button>
-      <button type="button" data-ai-prompt="Aggiungi una scadenza">⏳ Nuova scadenza</button>
+      <button type="button" data-open-deadline-form>⏳ Nuova scadenza</button>
       <button type="button" data-ai-prompt="Chi compie gli anni questo mese?">🎂 Compleanni del mese</button>
     </div>
     <div class="genia-ai-compose">
@@ -772,7 +803,7 @@ input::placeholder,textarea::placeholder{color:#7286ab}
       <button id="geniaAIVoiceStop" class="secondary" type="button">■ Ferma voce</button>
     </div>
   </section>
-  <section class="home-dashboard" id="homeDashboard" aria-label="Sezioni Giemia AI">
+  <section class="home-dashboard" id="homeDashboard" aria-label="Sezioni Giemia Calendario">
     <div class="home-welcome"><div><h2>Il tuo spazio personale</h2><p>Da qui puoi gestire tutto con Giemia.</p></div><span class="home-live">● Il tuo spazio Giemia</span></div>
     <section class="today-card" id="todaySummary" aria-label="Riepilogo di oggi"></section>
     <div class="home-quick-actions" aria-label="Azioni rapide">
@@ -786,6 +817,7 @@ input::placeholder,textarea::placeholder{color:#7286ab}
       <button class="home-tile" type="button" data-genia-section="workshifts"><span class="tile-icon">◷</span><strong>Turni di lavoro</strong><small>Settimana, archivio e ore lavorate</small><span class="tile-arrow">Apri →</span></button>
       <button class="home-tile" type="button" data-genia-section="cycle"><span class="tile-icon">♡</span><strong>Ciclo mestruale</strong><small>Profili, storico e previsioni indicative</small><span class="tile-arrow">Apri →</span></button>
       <button class="home-tile" type="button" data-genia-section="deadlines"><span class="tile-icon">◷</span><strong>Scadenze</strong><small>Pagamenti, rinnovi e avvisi</small><span class="tile-arrow">Apri →</span></button>
+      <button class="home-tile" type="button" data-genia-section="messages"><span class="tile-icon">💬</span><strong>Messaggi programmati</strong><small>Buongiorno e altri messaggi WhatsApp pronti</small><span class="tile-arrow">Apri →</span></button>
     </div>
   </section>
   <section id="birthdaysWorkspace" class="feature-workspace" hidden>
@@ -794,6 +826,8 @@ input::placeholder,textarea::placeholder{color:#7286ab}
   </section>
   <section id="workShiftsWorkspace" class="feature-workspace" hidden>
     <div class="workspace-head"><button class="secondary" type="button" id="backHomeWorkShifts">← Home</button><div><h2>Turni di lavoro</h2><p>La tua settimana lavorativa e il conteggio delle ore.</p></div></div>
+    <button class="add-shifts-button" type="button" id="addWorkShiftsBtn">＋ Aggiungi turni</button>
+    <p class="notice" style="margin:0 0 14px">Si apre il modulo dei turni: scegli periodo, giorni e orari. Con la × in alto (o il tasto Indietro) torni qui ai Turni.</p>
     <div class="subpanel work-shift-summary">
       <div class="toprow"><button class="secondary" type="button" id="workWeekPrev">‹ Settimana</button><strong id="workWeekLabel">Questa settimana</strong><button class="secondary" type="button" id="workWeekNext">Settimana ›</button></div>
       <div id="workWeekHours" class="work-hours-total">0 ore</div>
@@ -857,6 +891,43 @@ input::placeholder,textarea::placeholder{color:#7286ab}
     <div class="subpanel" style="margin-top:14px"><h3>Completate</h3><div id="deadlinesCompleted" class="empty">Nessuna scadenza completata.</div></div>
     <p class="notice">Le scadenze sono salvate su questo dispositivo, non vengono inviate a Google Calendar e le notifiche arrivano dall’app Android.</p>
   </section>
+  <section id="messagesWorkspace" class="feature-workspace" hidden>
+    <div class="workspace-head"><button class="secondary" type="button" id="backHomeMessages">← Home</button><div><h2>Messaggi programmati</h2><p>Prepara un messaggio WhatsApp per un giorno e un’ora precisi, come per i compleanni.</p></div></div>
+    <div class="subpanel">
+      <h3 id="scheduledMessageFormTitle">Nuovo messaggio programmato</h3>
+      <p class="muted">Scegli il tipo, la persona e il giorno: alla data e ora scelte arriva una notifica. Tocca <strong>Invia messaggio</strong>: si apre WhatsApp con il testo già pronto, poi premi invio tu. WhatsApp non permette l’invio automatico.</p>
+      <form id="scheduledMessageForm">
+        <label>Tipo di messaggio</label>
+        <div class="message-templates" id="scheduledMessageTemplates" role="group" aria-label="Tipo di messaggio">
+          <button type="button" data-message-template="buongiorno">☀️ Buongiorno</button>
+          <button type="button" data-message-template="buonanotte">🌙 Buonanotte</button>
+          <button type="button" data-message-template="auguri">🎉 Auguri</button>
+          <button type="button" data-message-template="grazie">🙏 Grazie</button>
+          <button type="button" data-message-template="promemoria">⏰ Promemoria</button>
+          <button type="button" data-message-template="personalizzato">✏️ Personalizzato</button>
+        </div>
+        <label for="scheduledMessageContact">Persona già nei compleanni (facoltativo)</label>
+        <select id="scheduledMessageContact"><option value="">Scrivi nome e numero qui sotto</option></select>
+        <div class="formgrid">
+          <div><label for="scheduledMessageName">Nome della persona</label><input id="scheduledMessageName" maxlength="100" placeholder="Es. Maria" required></div>
+          <div><label for="scheduledMessagePhone">Numero WhatsApp</label><input id="scheduledMessagePhone" type="tel" placeholder="Es. 333 1234567" required></div>
+        </div>
+        <label for="scheduledMessageText">Messaggio già scritto</label>
+        <textarea id="scheduledMessageText" rows="3" maxlength="1000" placeholder="Es. Buongiorno {nome}! ☀️" required></textarea>
+        <div class="notice">Puoi scrivere <strong>{nome}</strong> nel messaggio: verrà sostituito con il nome della persona.</div>
+        <div class="formgrid">
+          <div><label for="scheduledMessageDate">Giorno</label><input id="scheduledMessageDate" type="date" required></div>
+          <div><label for="scheduledMessageTime">Ora della notifica</label><input id="scheduledMessageTime" type="time" value="08:00" required></div>
+          <div class="wide"><label for="scheduledMessageRepeat">Ripetizione</label><select id="scheduledMessageRepeat"><option value="none">Una volta</option><option value="daily">Ogni giorno</option><option value="weekly">Ogni settimana</option><option value="monthly">Ogni mese</option><option value="yearly">Ogni anno</option></select></div>
+        </div>
+        <label class="message-active-label"><input id="scheduledMessageActive" type="checkbox" checked> Attivo (arriva la notifica)</label>
+        <div class="message-status" id="scheduledMessageStatus" role="status" aria-live="polite"></div>
+        <div class="form-actions"><button type="submit" id="scheduledMessageSave">Salva messaggio</button><button type="button" class="secondary" id="scheduledMessageCancel" hidden>Annulla modifica</button></div>
+      </form>
+    </div>
+    <div class="subpanel" style="margin-top:14px"><h3>I tuoi messaggi programmati</h3><div id="scheduledMessagesList" class="empty">Nessun messaggio programmato. Crea il primo qui sopra, ad esempio un buongiorno per domani alle 8:00.</div></div>
+    <p class="notice">I messaggi programmati sono salvati su questo dispositivo (come le scadenze) e sono inclusi nella copia di sicurezza. Le notifiche arrivano dall’app Android: assicurati che le notifiche di Giemia Calendario siano attive.</p>
+  </section>
   <section id="calendarWorkspace" class="feature-workspace" hidden>
     <div class="workspace-head"><button class="secondary" type="button" id="backHomeCalendar">← Home</button><div><h2>Calendario</h2><p>Appuntamenti, impegni e sincronizzazione.</p></div></div>
   <div class="toprow">
@@ -893,12 +964,12 @@ input::placeholder,textarea::placeholder{color:#7286ab}
   </section>
 </section>
 </main>
-<footer>GIEMIA AI · Il tuo assistente personale</footer>
+<footer>GIEMIA CALENDARIO · Il tuo assistente personale</footer>
 <script src="./app.js"></script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=4", { updateViaCache: "none" }).catch(error => {
+    navigator.serviceWorker.register("./sw.js?v=5", { updateViaCache: "none" }).catch(error => {
       console.warn("Giemia: registrazione notifiche non riuscita", error);
     });
   });

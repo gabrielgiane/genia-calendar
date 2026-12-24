@@ -1,4 +1,4 @@
-const CACHE_NAME = "genia-calendar-v7";
+const CACHE_NAME = "genia-calendar-v8";
 
 self.addEventListener("install", event => {
   event.waitUntil(self.skipWaiting());
@@ -19,7 +19,7 @@ self.addEventListener("push", event => {
   } catch {
     payload = { body: event.data ? event.data.text() : "" };
   }
-  const title = payload.title || "Giemia Calendar";
+  const title = payload.title || "Giemia Calendario";
   const options = {
     body: payload.body || "Hai un nuovo promemoria.",
     icon: "./genia-logo.jpg",

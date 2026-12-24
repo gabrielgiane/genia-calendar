@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <package android:name="com.whatsapp" />
     </queries>
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -30,6 +31,15 @@
             </intent-filter>
         </activity>
         <receiver android:name=".NativeReminderReceiver" android:exported="false" />
+        <!-- Widget schermata Home: senza questo receiver Android non lo
+             mostra nell'elenco dei widget aggiungibili. exported=true
+             perché l'aggiornamento arriva dal launcher (altra app). -->
+        <receiver android:name=".GeniaWidgetProvider" android:exported="true" android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/genia_widget_info" />
+        </receiver>
         <receiver android:name=".NativeBootReceiver" android:enabled="true" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>

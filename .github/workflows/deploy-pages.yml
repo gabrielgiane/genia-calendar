@@ -1,4 +1,4 @@
-name: Deploy Giemia Calendar to GitHub Pages
+name: Deploy Giemia Calendario to GitHub Pages
 # Deploy the complete static app, including its service worker and manifest.
 
 on:
