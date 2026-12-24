@@ -66,7 +66,11 @@ public final class NativeReminderScheduler {
                 int requestCode = ("birthday:" + id + ":" + year).hashCode() & 0x7fffffff;
                 Intent intent = new Intent(app, NativeReminderReceiver.class);
                 intent.putExtra("kind", "birthday");
+                intent.putExtra("birthday_id", id);
                 intent.putExtra("birthday_name", person.optString("name", "Compleanno"));
+                intent.putExtra("birthday_phone", person.optString("phone", ""));
+                intent.putExtra("birthday_message", person.optString("message", ""));
+                intent.putExtra("birthday_notification_id", requestCode);
                 schedule(app, alarms, intent, requestCode, triggerAt);
                 scheduled.put(requestCode);
             }

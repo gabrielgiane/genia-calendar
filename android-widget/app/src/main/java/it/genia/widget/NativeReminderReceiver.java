@@ -6,6 +6,8 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -20,16 +22,56 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         String kind = intent.getStringExtra("kind");
         if ("birthday".equals(kind)) {
+            String birthdayId = intent.getStringExtra("birthday_id");
             String name = intent.getStringExtra("birthday_name");
-            show(context, "Oggi è il compleanno di " + (name == null ? "una persona" : name) + " 🎂",
-                    "Non dimenticare di fare gli auguri!", null, intent.hashCode());
+            String displayName = name == null || name.trim().isEmpty() ? "una persona" : name.trim();
+            String phone = normalizeWhatsAppPhone(intent.getStringExtra("birthday_phone"));
+            String message = intent.getStringExtra("birthday_message");
+            if (message == null || message.trim().isEmpty()) {
+                String firstName = displayName.split(" ")[0];
+                message = "Tanti auguri " + firstName + "! Ti auguro una splendida giornata 🎂";
+            }
+            // ID univoco per persona e anno (impostato dallo scheduler): così
+            // notifiche di compleanni diversi non si sovrascrivono né riusano
+            // il PendingIntent di un'altra persona.
+            int notificationId = intent.getIntExtra("birthday_notification_id", 0);
+            if (notificationId == 0) {
+                notificationId = ("birthday:" + birthdayId + ":"
+                        + Calendar.getInstance().get(Calendar.YEAR)).hashCode() & 0x7fffffff;
+            }
+            Intent open;
+            String body;
+            if (!phone.isEmpty()) {
+                // Tocco sulla notifica: apre WhatsApp sulla chat della persona
+                // con gli auguri già scritti, pronti da inviare a mano.
+                Uri whatsappUri = Uri.parse("https://wa.me/" + phone + "?text=" + Uri.encode(message.trim()));
+                open = new Intent(Intent.ACTION_VIEW, whatsappUri);
+                if (isWhatsAppInstalled(context)) open.setPackage("com.whatsapp");
+                body = "Tocca per aprire WhatsApp con gli auguri già scritti.";
+            } else {
+                // Senza numero: apri la sezione Compleanni (con la scheda della
+                // persona) invece di non fare nulla.
+                open = new Intent(context, MainActivity.class);
+                open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                open.putExtra("genia_open_section", "birthdays");
+                if (birthdayId != null) open.putExtra("genia_open_birthday_id", birthdayId);
+                body = "Tocca per aprire la sezione Compleanni e aggiungere il numero WhatsApp.";
+                // Dati univoci nell'intent: i PendingIntent si distinguono anche
+                // per i dati, non solo per gli extra (che Android ignora nel
+                // confronto). Per WhatsApp i dati sono già l'URL wa.me della
+                // persona, quindi non vanno sovrascritti.
+                open.setData(Uri.parse("giemia://birthday/" + Uri.encode(String.valueOf(birthdayId))
+                        + "/" + notificationId));
+            }
+            showWithIntent(context, "Oggi è il compleanno di " + displayName + " 🎂",
+                    body, open, notificationId);
             NativeReminderScheduler.rescheduleAfterBoot(context);
             return;
         }
         if ("deadline".equals(kind)) {
             String title = intent.getStringExtra("deadline_title");
             int days = intent.getIntExtra("deadline_days", 0);
-            String body = days <= 0 ? "Scade oggi. Tocca per aprire Giemia."
+            String body = days <= 0 ? "Scade oggi. Tocca per aprire Giemia Calendario."
                     : days == 1 ? "Scade domani."
                     : "Scade tra " + days + " giorni.";
             show(context, "⏳ Scadenza: " + (title == null ? "Scadenza" : title), body,
@@ -94,28 +136,54 @@ public class NativeReminderReceiver extends android.content.BroadcastReceiver {
             if (lines.size() > 4) body.append(" · …");
             return body.toString();
         } catch (Exception error) {
-            return "Apri Giemia per controllare gli appuntamenti di oggi.";
+            return "Apri Giemia Calendario per controllare gli appuntamenti di oggi.";
         }
     }
 
     public static void showTestNotification(Context context) {
-        show(context, "Giemia AI · Notifica di prova",
-                "Perfetto! Le notifiche Android di Giemia funzionano.", null, 4109);
+        show(context, "Giemia Calendario · Notifica di prova",
+                "Perfetto! Le notifiche Android di Giemia Calendario funzionano.", null, 4109);
+    }
+
+    static String normalizeWhatsAppPhone(String value) {
+        if (value == null) return "";
+        String digits = value.replaceAll("[^0-9]", "");
+        if (digits.startsWith("00")) digits = digits.substring(2);
+        // Numero italiano senza prefisso internazionale (es. 333 1234567):
+        // wa.me richiede il prefisso del Paese, quindi aggiungi 39.
+        if (digits.matches("3\\d{8,9}")) digits = "39" + digits;
+        return digits.length() >= 8 && digits.length() <= 15 ? digits : "";
+    }
+
+    static boolean isWhatsAppInstalled(Context context) {
+        try {
+            context.getPackageManager().getPackageInfo("com.whatsapp", 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException error) {
+            return false;
+        }
     }
 
     private static void show(Context context, String title, String body, String eventId, int id) {
+        Intent open = new Intent(context, MainActivity.class);
+        open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if (eventId != null) {
+            open.putExtra("genia_open_event_id", eventId);
+            open.setData(Uri.parse("giemia://event/" + Uri.encode(eventId) + "/" + id));
+        }
+        showWithIntent(context, title, body, open, id);
+    }
+
+    private static void showWithIntent(Context context, String title, String body, Intent open, int id) {
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Promemoria e avvisi Giemia",
+            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Promemoria e avvisi Giemia Calendario",
                     NotificationManager.IMPORTANCE_HIGH);
-            channel.setDescription("Promemoria locali, scadenze, compleanni e riepiloghi di Giemia.");
+            channel.setDescription("Promemoria locali, scadenze, compleanni e riepiloghi di Giemia Calendario.");
             channel.enableVibration(true);
             manager.createNotificationChannel(channel);
         }
-        Intent open = new Intent(context, MainActivity.class);
-        open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        if (eventId != null) open.putExtra("genia_open_event_id", eventId);
         PendingIntent pending = PendingIntent.getActivity(context, id & 0x7fffffff, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O

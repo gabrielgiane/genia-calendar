@@ -1,2 +1,2 @@
-# Giemia Calendar
-Giemia Calendar - calendario personale con assistente AI
+# Giemia Calendario
+Giemia Calendario - calendario personale con assistente AI

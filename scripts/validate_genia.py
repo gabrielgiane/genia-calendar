@@ -8,6 +8,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit, unquote
 import json
+import re
 import subprocess
 import tempfile
 
@@ -94,5 +95,26 @@ combined = html + application
 for marker in ("<html lang=\"it\"", "Giemia AI", "geniaHandleNativeAuthCallback"):
     if marker not in combined:
         raise SystemExit(f"Controllo regressione fallito: marker mancante: {marker}")
+
+# Regressioni 2.4.6: nome "Giemia Calendario" e compleanno -> WhatsApp.
+manifest_data = json.loads(MANIFEST.read_text(encoding="utf-8"))
+if manifest_data.get("name") != "Giemia Calendario":
+    raise SystemExit("Controllo regressione fallito: nome manifest non è Giemia Calendario")
+if "<title>Giemia Calendario</title>" not in html:
+    raise SystemExit("Controllo regressione fallito: titolo pagina non è Giemia Calendario")
+if re.search(r"Giemia Calendar(?!io)", combined):
+    raise SystemExit("Controllo regressione fallito: resta il vecchio nome Giemia Calendar")
+for marker in ("normalizeWhatsAppPhone", "birthdayWhatsAppUrl", "geniaOpenNativeSection",
+               "phone:normalizeWhatsAppPhone(b.phone)", "message:birthdayWhatsAppMessage(b)"):
+    if marker not in application:
+        raise SystemExit(f"Controllo regressione fallito: marker compleanni mancante: {marker}")
+receiver = (ROOT / "android-widget/app/src/main/java/it/genia/widget/NativeReminderReceiver.java").read_text(encoding="utf-8")
+for marker in ("https://wa.me/", "birthday_phone", "birthday_message", "birthday_notification_id",
+               "genia_open_section", "com.whatsapp"):
+    if marker not in receiver:
+        raise SystemExit(f"Controllo regressione fallito: marker notifica Android mancante: {marker}")
+strings = (ROOT / "android-widget/app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
+if "Giemia Calendario" not in strings:
+    raise SystemExit("Controllo regressione fallito: etichetta launcher non è Giemia Calendario")
 
 print(f"OK: {len(parser.scripts)} script inline, service worker e manifest validati.")

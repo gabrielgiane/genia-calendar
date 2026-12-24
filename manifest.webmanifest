@@ -1,13 +1,13 @@
 {
-  "name": "Giemia Calendar",
-  "short_name": "Giemia",
+  "name": "Giemia Calendario",
+  "short_name": "Giemia Calendario",
   "lang": "it-IT",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0b1120",
   "theme_color": "#17243b",
-  "description": "Giemia Calendar: calendario e assistente personale.",
+  "description": "Giemia Calendario: calendario e assistente personale.",
   "icons": [
     {
       "src": "./genia-logo.jpg",

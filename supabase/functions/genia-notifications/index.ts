@@ -67,7 +67,13 @@ function romeTime(date: Date) {
   const p = romeParts(date);
   return p.hour + ":" + p.minute;
 }
-function cleanPhone(value: string) { return String(value || "").replace(/[^0-9]/g, ""); }
+function cleanPhone(value: string) {
+  let digits = String(value || "").replace(/[^0-9]/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  // Numero italiano senza prefisso internazionale: wa.me richiede il 39.
+  if (/^3\d{8,9}$/.test(digits)) digits = "39" + digits;
+  return digits.length >= 8 && digits.length <= 15 ? digits : "";
+}
 
 async function sendToUser(userId: string, payload: Record<string, unknown>, secrets: Record<string, string>) {
   const { data: subscriptions, error } = await admin.from("push_subscriptions")
@@ -185,7 +191,7 @@ async function dispatchBirthdays(secrets: Record<string, string>, today: string)
     const fullName = [person.first_name, person.last_name].filter(Boolean).join(" ");
     const message = person.whatsapp_message || ("Tanti auguri " + person.first_name + "! Ti auguro una splendida giornata 🎂");
     const phone = cleanPhone(person.phone || "");
-    const url = phone ? "https://wa.me/" + phone + "?text=" + encodeURIComponent(message) : "./";
+    const url = phone ? "https://wa.me/" + phone + "?text=" + encodeURIComponent(message) : "./?openSection=birthdays&birthdayId=" + encodeURIComponent(person.id);
     const sent = await sendToUser(person.user_id, {
       title: "Oggi è il compleanno di " + person.first_name + " 🎂",
       body: "Non dimenticare di fare gli auguri a " + fullName + "!",
@@ -292,8 +298,8 @@ Deno.serve(async (req: Request) => {
         throw new Error("Chiavi push non inizializzate");
       }
       const sent = await sendToUser(userData.user.id, {
-        title: "Giemia Calendar · Notifica di prova",
-        body: "Perfetto! Il telefono sta ricevendo le notifiche di Giemia.",
+        title: "Giemia Calendario · Notifica di prova",
+        body: "Perfetto! Il telefono sta ricevendo le notifiche di Giemia Calendario.",
         tag: "genia-test-" + crypto.randomUUID(),
         url: "./",
       }, secrets);

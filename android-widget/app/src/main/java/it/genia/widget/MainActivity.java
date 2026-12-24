@@ -49,6 +49,8 @@ public class MainActivity extends Activity {
     private static final int REQUEST_BIRTHDAY_CONTACT = 705;
     private ValueCallback<Uri[]> pendingFileChooserCallback;
     private String pendingNativeEventId;
+    private String pendingNativeSection;
+    private String pendingNativeBirthdayId;
     private static final String APP_URL = "https://gabrielgiane.github.io/genia-calendar/";
     private WebView webView;
     private ProgressBar progress;
@@ -101,6 +103,10 @@ public class MainActivity extends Activity {
         handleLaunchIntent(getIntent());
         String initialEventId = getIntent() == null ? null : getIntent().getStringExtra("genia_open_event_id");
         if (initialEventId != null) openNativeEvent(initialEventId);
+        if (getIntent() != null && getIntent().getStringExtra("genia_open_section") != null) {
+            openNativeSection(getIntent().getStringExtra("genia_open_section"),
+                    getIntent().getStringExtra("genia_open_birthday_id"));
+        }
         if (state == null) webView.loadUrl(APP_URL);
         else webView.restoreState(state);
 
@@ -135,6 +141,7 @@ public class MainActivity extends Activity {
                 if (pendingAuthCode != null) { String code = pendingAuthCode; pendingAuthCode = null; exchangeNativeAuthCode(code); }
                 if (voiceOnOpen) startVoiceFromPage();
                 if (pendingNativeEventId != null) { String eventId = pendingNativeEventId; pendingNativeEventId = null; openNativeEvent(eventId); }
+                if (pendingNativeSection != null) { String section = pendingNativeSection; String birthdayId = pendingNativeBirthdayId; pendingNativeSection = null; pendingNativeBirthdayId = null; openNativeSection(section, birthdayId); }
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
@@ -255,7 +262,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
         hp.setMargins(0, dp(4), 0, dp(10));
         setupPanel.addView(heading, hp);
-        TextView intro = setupText("Configura l’attivazione vocale e poi entra in Giemia. Installerai e userai una sola applicazione.", 15, Color.rgb(180,198,222), false);
+        TextView intro = setupText("Configura l’attivazione vocale e poi entra in Giemia Calendario. Installerai e userai una sola applicazione.", 15, Color.rgb(180,198,222), false);
         intro.setPadding(dp(4), 0, dp(4), dp(22));
         setupPanel.addView(intro, new LinearLayout.LayoutParams(-1, -2));
 
@@ -296,14 +303,14 @@ public class MainActivity extends Activity {
         setupPanel.addView(exactAlarms, alarmParams);
         exactAlarms.setOnClickListener(v -> requestExactAlarmPermission());
 
-        Button enter = setupButton("Entra in Giemia AI");
+        Button enter = setupButton("Entra in Giemia Calendario");
         enter.setBackground(rounded(Color.rgb(29,171,139), 0));
         setupPanel.addView(enter, new LinearLayout.LayoutParams(-1, dp(56)));
         enter.setOnClickListener(v -> {
             getSharedPreferences("genia_native", MODE_PRIVATE).edit().putBoolean("voice_setup_seen", true).apply();
             showSetupPanel(false);
         });
-        TextView foot = setupText("Giemia usa Internet per chat, calendario e sincronizzazione. L’ascolto della frase di attivazione avviene sul telefono quando il servizio è attivo.", 12, Color.rgb(135,157,187), false);
+        TextView foot = setupText("Giemia Calendario usa Internet per chat, calendario e sincronizzazione. L’ascolto della frase di attivazione avviene sul telefono quando il servizio è attivo.", 12, Color.rgb(135,157,187), false);
         foot.setPadding(dp(8), dp(18), dp(8), 0);
         setupPanel.addView(foot, new LinearLayout.LayoutParams(-1, -2));
 
@@ -329,6 +336,10 @@ public class MainActivity extends Activity {
         }
         if ("http".equals(scheme) || "https".equals(scheme)) {
             String host = uri.getHost() == null ? "" : uri.getHost();
+            if (host.equals("wa.me") || host.equals("api.whatsapp.com")) {
+                openWhatsApp(uri);
+                return true;
+            }
             if (host.equals("accounts.google.com") || host.equals("oauth2.googleapis.com")) {
                 try { new CustomTabsIntent.Builder().build().launchUrl(this, uri); }
                 catch (Exception ignored) { }
@@ -362,7 +373,7 @@ public class MainActivity extends Activity {
                     Uri.parse("package:" + getPackageName()));
             startActivity(settings);
         } catch (Exception error) {
-            if (wakeStatus != null) wakeStatus.setText("Apri Impostazioni Android → Accesso speciale → Sveglie e promemoria → Giemia.");
+            if (wakeStatus != null) wakeStatus.setText("Apri Impostazioni Android → Accesso speciale → Sveglie e promemoria → Giemia Calendario.");
         }
     }
 
@@ -376,7 +387,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (!areGeniaNotificationsEnabled()) {
-            if (wakeStatus != null) wakeStatus.setText("Le notifiche di Giemia sono disattivate. Attivale nelle impostazioni e poi ripremi il pulsante.");
+            if (wakeStatus != null) wakeStatus.setText("Le notifiche di Giemia Calendario sono disattivate. Attivale nelle impostazioni e poi ripremi il pulsante.");
             openGeniaNotificationSettings();
             return;
         }
@@ -433,7 +444,7 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i); else startService(i);
             wakeEnabled = true;
             if (wakeButton != null) wakeButton.setText("🎙 Impostazioni voce");
-            if (wakeStatus != null) wakeStatus.setText("Avvio del servizio richiesto. Attendi il caricamento del modello vocale e verifica la notifica di Giemia.");
+            if (wakeStatus != null) wakeStatus.setText("Avvio del servizio richiesto. Attendi il caricamento del modello vocale e verifica la notifica di Giemia Calendario.");
             Toast.makeText(this, "Giemia sta avviando l’ascolto vocale…", Toast.LENGTH_LONG).show();
         } catch (SecurityException error) {
             wakeEnabled = false;
@@ -456,6 +467,26 @@ public class MainActivity extends Activity {
         if (voiceOnOpen) { stopService(new Intent(this, WakeWordService.class)); wakeEnabled = false; if (wakeButton != null) wakeButton.setText("🎙 Impostazioni voce"); }
         if (voiceOnOpen && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
+        }
+    }
+
+    private void openWhatsApp(Uri uri) {
+        Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+        if (NativeReminderReceiver.isWhatsAppInstalled(this)) intent.setPackage("com.whatsapp");
+        try { startActivity(intent); }
+        catch (Exception error) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) { }
+        }
+    }
+
+    private void openNativeSection(String section, String birthdayId) {
+        if (pageReady && webView != null) {
+            webView.evaluateJavascript("if(window.geniaOpenNativeSection)window.geniaOpenNativeSection("
+                    + org.json.JSONObject.quote(section) + ","
+                    + org.json.JSONObject.quote(birthdayId == null ? "" : birthdayId) + ");", null);
+        } else {
+            pendingNativeSection = section;
+            pendingNativeBirthdayId = birthdayId;
         }
     }
 
@@ -592,6 +623,8 @@ public class MainActivity extends Activity {
         handleLaunchIntent(intent);
         String eventId = intent.getStringExtra("genia_open_event_id");
         if (eventId != null) openNativeEvent(eventId);
+        String section = intent.getStringExtra("genia_open_section");
+        if (section != null) openNativeSection(section, intent.getStringExtra("genia_open_birthday_id"));
         if (pageReady && voiceOnOpen) startVoiceFromPage();
     }
 
@@ -617,7 +650,7 @@ public class MainActivity extends Activity {
                     && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && !voiceOnOpen) {
                 ensureWakeWordPermissionAndStart();
             } else {
-                if (wakeStatus != null) wakeStatus.setText("Android non ha autorizzato le notifiche. Apri le impostazioni di Giemia, attiva le notifiche e poi riprova.");
+                if (wakeStatus != null) wakeStatus.setText("Android non ha autorizzato le notifiche. Apri le impostazioni di Giemia Calendario, attiva le notifiche e poi riprova.");
                 openGeniaNotificationSettings();
             }
         }
@@ -721,7 +754,10 @@ public class MainActivity extends Activity {
         }
         @android.webkit.JavascriptInterface public void openExternal(String url) {
             runOnUiThread(() -> {
-                try { new CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(MainActivity.this, Uri.parse(url)); }
+                Uri uri = Uri.parse(url);
+                String host = uri.getHost() == null ? "" : uri.getHost();
+                if (host.equals("wa.me") || host.equals("api.whatsapp.com")) { openWhatsApp(uri); return; }
+                try { new CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(MainActivity.this, uri); }
                 catch (Exception ignored) { }
             });
         }

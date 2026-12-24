@@ -17,7 +17,7 @@
 
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./genia-logo.jpg" type="image/svg+xml">
-<title>Giemia Calendar</title>
+<title>Giemia Calendario</title>
 <style>
 :root{--navy:#17243b;--blue:#5276c7;--pale:#edf2fb;--ink:#20283a;--muted:#748096;--line:#e7ebf2;--bg:#f6f8fc;--white:#fff;--green:#2f8b68}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
@@ -551,7 +551,7 @@ input::placeholder,textarea::placeholder{color:#7286ab}
 }
 
 /* ============================================================
-   Giemia 2.4.5 — assistente futurista/minimal, menu, Oggi
+   Giemia Calendario 2.4.6 — nome italiano e compleanni WhatsApp
    ============================================================ */
 .genia-ai{position:relative;overflow:hidden;border-radius:24px;padding:16px;
   background:radial-gradient(420px 200px at 15% -20%,#5b6cff44,transparent 60%),
@@ -617,12 +617,12 @@ input::placeholder,textarea::placeholder{color:#7286ab}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-<header><button id="menuBtn" class="menu-button" type="button" aria-label="Apri menu" aria-expanded="false">☰</button><div class="brand"><img class="logo" src="./genia-logo.jpg" alt="Giemia AI"><div><strong>giemia</strong><small>Calendar</small></div></div><div class="authbar"><a class="secondary" href="https://github.com/gabrielgiane/genia-calendar/releases/download/genia-android-latest/genia-calendar-android.apk" style="display:inline-block;text-decoration:none;padding:9px 12px;border-radius:10px;font-size:12px;font-weight:650">Scarica Giemia AI</a><span id="accountStatus">Accesso non effettuato</span><button class="secondary" id="logoutBtn" hidden>Esci</button></div></header>
+<header><button id="menuBtn" class="menu-button" type="button" aria-label="Apri menu" aria-expanded="false">☰</button><div class="brand"><img class="logo" src="./genia-logo.jpg" alt="Giemia Calendario"><div><strong>Giemia</strong><small>Calendario</small></div></div><div class="authbar"><a class="secondary" href="https://github.com/gabrielgiane/genia-calendar/releases/download/genia-android-latest/genia-calendar-android.apk" style="display:inline-block;text-decoration:none;padding:9px 12px;border-radius:10px;font-size:12px;font-weight:650">Scarica Giemia Calendario</a><span id="accountStatus">Accesso non effettuato</span><button class="secondary" id="logoutBtn" hidden>Esci</button></div></header>
 
 <div class="auth-screen" id="authScreen">
   <div class="auth-card">
-    <div class="brand" style="margin-bottom:16px"><img class="logo" src="./genia-logo.jpg" alt="Giemia AI"><div><strong>giemia</strong><small>Calendar</small></div></div>
-    <h2 id="authTitle">Accedi a Giemia</h2>
+    <div class="brand" style="margin-bottom:16px"><img class="logo" src="./genia-logo.jpg" alt="Giemia Calendario"><div><strong>Giemia</strong><small>Calendario</small></div></div>
+    <h2 id="authTitle">Accedi a Giemia Calendario</h2>
     <p>Usa la stessa email e password su telefono e computer per ritrovare i tuoi calendari.</p>
     <label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="email" placeholder="nome@email.com">
     <label for="authPassword">Password</label>
@@ -734,7 +734,7 @@ input::placeholder,textarea::placeholder{color:#7286ab}
   <div style="height:18px"></div>
 
   <div class="drawer-divider"></div>
-  <section class="drawer-update" aria-label="Aggiornamenti app"><h3>App</h3><p class="muted">Giemia 2.4.5 · La tua agenda personale.</p><a class="secondary addcal drawer-update-link" href="https://github.com/gabrielgiane/genia-calendar/releases/download/genia-android-latest/genia-calendar-android.apk">⬇ Scarica l’ultima versione Android</a></section>
+  <section class="drawer-update" aria-label="Aggiornamenti app"><h3>App</h3><p class="muted">Giemia Calendario 2.4.6 · La tua agenda personale.</p><a class="secondary addcal drawer-update-link" href="https://github.com/gabrielgiane/genia-calendar/releases/download/genia-android-latest/genia-calendar-android.apk">⬇ Scarica l’ultima versione Android</a></section>
 </aside>
 <div class="drawer-backdrop" id="drawerBackdrop"></div>
 <section class="mainpanel">
@@ -772,7 +772,7 @@ input::placeholder,textarea::placeholder{color:#7286ab}
       <button id="geniaAIVoiceStop" class="secondary" type="button">■ Ferma voce</button>
     </div>
   </section>
-  <section class="home-dashboard" id="homeDashboard" aria-label="Sezioni Giemia AI">
+  <section class="home-dashboard" id="homeDashboard" aria-label="Sezioni Giemia Calendario">
     <div class="home-welcome"><div><h2>Il tuo spazio personale</h2><p>Da qui puoi gestire tutto con Giemia.</p></div><span class="home-live">● Il tuo spazio Giemia</span></div>
     <section class="today-card" id="todaySummary" aria-label="Riepilogo di oggi"></section>
     <div class="home-quick-actions" aria-label="Azioni rapide">
@@ -893,12 +893,12 @@ input::placeholder,textarea::placeholder{color:#7286ab}
   </section>
 </section>
 </main>
-<footer>GIEMIA AI · Il tuo assistente personale</footer>
+<footer>GIEMIA CALENDARIO · Il tuo assistente personale</footer>
 <script src="./app.js"></script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=4", { updateViaCache: "none" }).catch(error => {
+    navigator.serviceWorker.register("./sw.js?v=5", { updateViaCache: "none" }).catch(error => {
       console.warn("Giemia: registrazione notifiche non riuscita", error);
     });
   });

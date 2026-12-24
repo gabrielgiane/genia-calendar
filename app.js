@@ -534,6 +534,21 @@ if(supabaseClient){
 
 
 function iso(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+function normalizeWhatsAppPhone(value){
+ let digits=String(value||'').replace(/[^0-9]/g,'');
+ if(digits.startsWith('00'))digits=digits.slice(2);
+ // Numero italiano salvato senza prefisso internazionale (es. 333 1234567):
+ // wa.me richiede il prefisso del Paese, quindi aggiungi 39.
+ if(/^3\d{8,9}$/.test(digits))digits='39'+digits;
+ return digits.length>=8&&digits.length<=15?digits:'';
+}
+function birthdayWhatsAppMessage(b){
+ return String(b?.whatsapp_message||('Tanti auguri '+(b?.first_name||'')+'! Ti auguro una splendida giornata 🎂')).trim();
+}
+function birthdayWhatsAppUrl(b){
+ const phone=normalizeWhatsAppPhone(b?.phone);
+ return phone?'https://wa.me/'+phone+'?text='+encodeURIComponent(birthdayWhatsAppMessage(b)):'';
+}
 function syncNativeReminders(){
  if(currentUser&&!notificationSettingsLoaded)return;
  if(!window.GeniaNative||typeof window.GeniaNative.syncLocalReminders!=='function')return;
@@ -549,7 +564,8 @@ function syncNativeReminders(){
  }).filter(Boolean);
  const birthdaysEnabled=notificationPreferences.birthday_notifications_enabled!==false&&calendarNotificationSettings.birthdays!==false;
  const nativeBirthdays=birthdaysEnabled?birthdays.filter(b=>b.birth_date).map(b=>({
-  id:String(b.cloudId||b.id),name:[b.first_name,b.last_name].filter(Boolean).join(' '),birthDate:String(b.birth_date).slice(0,10)
+  id:String(b.cloudId||b.id),name:[b.first_name,b.last_name].filter(Boolean).join(' '),birthDate:String(b.birth_date).slice(0,10),
+  phone:normalizeWhatsAppPhone(b.phone),message:birthdayWhatsAppMessage(b)
  })): [];
  const summary={enabled:!!notificationPreferences.daily_summary_enabled,time:String(notificationPreferences.daily_summary_time||'08:00').slice(0,5),days:Array.isArray(notificationPreferences.daily_summary_days)?notificationPreferences.daily_summary_days.map(Number):[1,2,3,4,5,6,7]};
  let nativeDeadlines=[];
@@ -570,7 +586,7 @@ function save(eventIds=null){
   localStorage.setItem('genia_calendars',JSON.stringify(calendars));
   localStorage.setItem('genia_events',JSON.stringify(events));
   syncNativeReminders();
- }catch(err){console.error('Giemia: salvataggio locale non disponibile',err);alert('Il browser non permette di salvare i dati su questo dispositivo. Prova ad aprire Giemia con Chrome.')}
+ }catch(err){console.error('Giemia: salvataggio locale non disponibile',err);alert('Il browser non permette di salvare i dati su questo dispositivo. Prova ad aprire Giemia Calendario con Chrome.')}
  if(currentUser&&(!Array.isArray(eventIds)||eventIds.length))syncLocalToCloud(eventIds);
 }
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -634,7 +650,13 @@ function render(){
 }
 function eventDuration(e){const n=Number(e.durationMinutes);return Number.isFinite(n)&&n>0?Math.min(1440,n):60}
 function openNotificationEventFromUrl(){
- const eventId=new URLSearchParams(window.location.search).get('openEvent');
+ const params=new URLSearchParams(window.location.search);
+ if(params.get('openSection')==='birthdays'){
+  window.geniaOpenNativeSection?.('birthdays',params.get('birthdayId')||'');
+  const url=new URL(window.location.href);url.searchParams.delete('openSection');url.searchParams.delete('birthdayId');history.replaceState({},'',url.pathname+url.search+url.hash);
+  return;
+ }
+ const eventId=params.get('openEvent');
  if(!eventId)return false;
  const ev=events.find(x=>String(x.cloudId||x.id)===eventId||String(x.id)===eventId);
  if(!ev)return false;
@@ -643,7 +665,7 @@ function openNotificationEventFromUrl(){
  const dateLabel=new Date(ev.date+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  const timeLabel=ev.allDay?'Tutto il giorno':('Alle '+(ev.time||''));
  const backdrop=document.createElement('div');backdrop.id='notificationEventBackdrop';backdrop.className='notification-event-backdrop';
- backdrop.innerHTML='<section class="notification-event-card" role="dialog" aria-modal="true" aria-labelledby="notificationEventTitle"><div class="muted">Promemoria appuntamento</div><h2 id="notificationEventTitle">'+esc(ev.title)+'</h2><div class="event-meta">📅 '+esc(dateLabel)+'</div><div class="event-meta">🕒 '+esc(timeLabel)+'</div><div class="event-meta">Calendario: '+esc(cal?.name||'Giemia Calendar')+'</div>'+(ev.notes?'<div class="event-notes">'+esc(ev.notes)+'</div>':'')+'<div class="form-actions"><button type="button" id="closeNotificationEvent">Chiudi</button></div></section>';
+ backdrop.innerHTML='<section class="notification-event-card" role="dialog" aria-modal="true" aria-labelledby="notificationEventTitle"><div class="muted">Promemoria appuntamento</div><h2 id="notificationEventTitle">'+esc(ev.title)+'</h2><div class="event-meta">📅 '+esc(dateLabel)+'</div><div class="event-meta">🕒 '+esc(timeLabel)+'</div><div class="event-meta">Calendario: '+esc(cal?.name||'Giemia Calendario')+'</div>'+(ev.notes?'<div class="event-notes">'+esc(ev.notes)+'</div>':'')+'<div class="form-actions"><button type="button" id="closeNotificationEvent">Chiudi</button></div></section>';
  document.body.appendChild(backdrop);
  const close=()=>{backdrop.remove();const url=new URL(window.location.href);url.searchParams.delete('openEvent');history.replaceState({},'',url.pathname+url.search+url.hash);};
  backdrop.querySelector('#closeNotificationEvent').addEventListener('click',close);
@@ -670,7 +692,7 @@ function renderDailyLoad(){
 function renderEventList(){
  const d=new Date(selected+'T12:00:00');$('selectedTitle').textContent='Impegni · '+d.toLocaleDateString('it-IT',{day:'numeric',month:'long'});
  const list=events.filter(e=>e.date===selected&&visible.has(e.calendarId)).concat(holidaysForView().filter(e=>e.date===selected&&visible.has('holidays'))).concat(birthdaysForView().filter(e=>e.date===selected&&visible.has('birthdays'))).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
- $('eventList').innerHTML=list.length?list.map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return e.isHoliday?'<div class="eventrow"><div><b>Festività · '+esc(e.title)+'</b><span class="muted">Festività nazionale italiana · Tutto il giorno</span></div></div>':e.isBirthday?`<div class="eventrow"><div><b>🎂 ${esc(e.title)}</b><span class="muted">Compleanno · ${e.age} anni · ${esc(e.birthDateLabel)}</span>${e.whatsappUrl?`<a class="birthday-whatsapp" href="${e.whatsappUrl}" target="_blank" rel="noopener">Apri WhatsApp con gli auguri</a>`:''}</div><button type="button" class="ghost" data-birthday-edit="${esc(e.id.slice(9))}" title="Modifica compleanno" aria-label="Modifica compleanno">✎</button><button type="button" class="ghost" data-birthday-delete="${esc(e.id.slice(9))}" title="Elimina compleanno" aria-label="Elimina compleanno">×</button></div>`:`<div class="eventrow"><div><b>${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</b><span class="muted">${eventDuration(e)} min · ${esc(c?.name||'')} ${e.notes?'· '+esc(e.notes):''}</span></div><button class="ghost" data-edit="${e.id}" title="Modifica">✎</button><button class="ghost" data-delete="${e.id}" title="Elimina">✕</button></div>`}).join(''):'<div class="empty">Nessun impegno per questo giorno.</div>';
+ $('eventList').innerHTML=list.length?list.map(e=>{let c=calendars.find(x=>x.id===e.calendarId);return e.isHoliday?'<div class="eventrow"><div><b>Festività · '+esc(e.title)+'</b><span class="muted">Festività nazionale italiana · Tutto il giorno</span></div></div>':e.isBirthday?`<div class="eventrow"><div><b>🎂 ${esc(e.title)}</b><span class="muted">Compleanno · ${e.age} anni · ${esc(e.birthDateLabel)}</span>${e.whatsappUrl?`<a class="birthday-whatsapp" href="${e.whatsappUrl}">Apri WhatsApp con gli auguri</a>`:''}</div><button type="button" class="ghost" data-birthday-edit="${esc(e.id.slice(9))}" title="Modifica compleanno" aria-label="Modifica compleanno">✎</button><button type="button" class="ghost" data-birthday-delete="${esc(e.id.slice(9))}" title="Elimina compleanno" aria-label="Elimina compleanno">×</button></div>`:`<div class="eventrow"><div><b>${e.allDay?'Tutto il giorno':esc(e.time||'')} ${esc(e.title)}</b><span class="muted">${eventDuration(e)} min · ${esc(c?.name||'')} ${e.notes?'· '+esc(e.notes):''}</span></div><button class="ghost" data-edit="${e.id}" title="Modifica">✎</button><button class="ghost" data-delete="${e.id}" title="Elimina">✕</button></div>`}).join(''):'<div class="empty">Nessun impegno per questo giorno.</div>';
  renderDailyLoad();
  document.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>editEvent(b.dataset.edit)));
  document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(confirm('Eliminare questo appuntamento?')){const removed=events.find(e=>e.id===b.dataset.delete);if(currentUser&&removed?.cloudId){const {error}=await supabaseClient.from('events').delete().eq('id',removed.cloudId);if(error){alert('Non è stato possibile eliminare l’impegno dal cloud: '+error.message);return;}}events=events.filter(e=>e.id!==b.dataset.delete);save([]);render()}}));
@@ -686,9 +708,7 @@ function birthdaysForView(){
   const date=iso(new Date(year,month,day));
   const fullName=[b.first_name,b.last_name].filter(Boolean).join(' ');
   const age=year-born.getFullYear();
-  const phone=String(b.phone||'').replace(/[^0-9]/g,'');
-  const message=(b.whatsapp_message||('Tanti auguri '+b.first_name+'! Ti auguro una splendida giornata 🎂')).trim();
-  const whatsappUrl=phone?'https://wa.me/'+phone+'?text='+encodeURIComponent(message):'';
+  const whatsappUrl=birthdayWhatsAppUrl(b);
   return {id:'birthday-'+b.id,title:fullName,date,time:'',allDay:true,durationMinutes:0,calendarId:'birthdays',isBirthday:true,age,birthDateLabel:born.toLocaleDateString('it-IT',{day:'numeric',month:'long'}),whatsappUrl};
  }).filter(Boolean);
 }
@@ -825,7 +845,8 @@ function renderBirthdays(){
  if(!birthdays.length){list.innerHTML='<div class="empty">Nessun compleanno inserito.</div>';return;}
  list.innerHTML=birthdays.slice().sort((a,b)=>(a.birth_date||'').slice(5).localeCompare((b.birth_date||'').slice(5))).map(b=>{
   const date=b.birth_date?new Date(b.birth_date+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'}):'Data non impostata';
-  return '<div class="birthday-row"><div><strong>'+esc([b.first_name,b.last_name].filter(Boolean).join(' '))+'</strong><small>'+date+(b.phone?' · '+esc(b.phone):'')+'</small></div><div class="birthday-actions"><button type="button" class="ghost" data-birthday-edit="'+esc(b.id)+'" aria-label="Modifica compleanno" title="Modifica compleanno">✎ Modifica</button><button type="button" class="ghost" data-birthday-delete="'+esc(b.id)+'" aria-label="Elimina compleanno" title="Elimina compleanno">× Elimina</button></div></div>';
+  const whatsappUrl=birthdayWhatsAppUrl(b);
+  return '<div class="birthday-row"><div><strong>'+esc([b.first_name,b.last_name].filter(Boolean).join(' '))+'</strong><small>'+date+(b.phone?' · '+esc(b.phone):' · Numero WhatsApp mancante')+'</small>'+(whatsappUrl?'<a class="birthday-whatsapp" href="'+whatsappUrl+'">Apri WhatsApp con gli auguri</a>':'')+'</div><div class="birthday-actions"><button type="button" class="ghost" data-birthday-edit="'+esc(b.id)+'" aria-label="Modifica compleanno" title="Modifica compleanno">✎ Modifica</button><button type="button" class="ghost" data-birthday-delete="'+esc(b.id)+'" aria-label="Elimina compleanno" title="Elimina compleanno">× Elimina</button></div></div>';
  }).join('');
 }
  // Gestione delegata: funziona sia nell'elenco compleanni sia nella vista del singolo giorno,
@@ -1233,8 +1254,19 @@ window.geniaStartNativeVoiceSession=function(){
 };
 window.geniaNativeNotificationPermission=function(granted){
  const status=$('notificationStatus');
- if(status)status.textContent=granted?'Permesso notifiche Android attivo. Gli appuntamenti con promemoria verranno programmati sul telefono.':'Permesso notifiche negato. Attivalo nelle impostazioni Android di Giemia.';
+ if(status)status.textContent=granted?'Permesso notifiche Android attivo. Gli appuntamenti con promemoria verranno programmati sul telefono.':'Permesso notifiche negato. Attivalo nelle impostazioni Android di Giemia Calendario.';
  if(granted)syncNativeReminders();
+};
+window.geniaOpenNativeSection=function(section,birthdayId){
+ if(section!=='birthdays')return;
+ document.querySelector('[data-genia-section="birthdays"]')?.click();
+ const workspace=document.getElementById('birthdaysWorkspace');
+ if(workspace&&workspace.hidden){ // fallback se i gestori di navigazione non sono ancora pronti
+  ['homeDashboard','calendarWorkspace','workShiftsWorkspace','cycleWorkspace','deadlinesWorkspace'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=true;});
+  workspace.hidden=false;
+ }
+ const birthday=birthdays.find(b=>String(b.cloudId||b.id)===String(birthdayId));
+ if(birthday&&!normalizeWhatsAppPhone(birthday.phone)){openBirthdayForm(birthday);closeDrawer();}
 };
 window.geniaOpenNativeEvent=function(eventId){
  const ev=events.find(e=>String(e.cloudId||e.id)===String(eventId));
@@ -1433,7 +1465,7 @@ async function sendGeniaAIMessage(){
     catch(refreshErr){console.warn('Giemia AI: aggiornamento rubrica compleanni',refreshErr);status.textContent='Modifica salvata. Riapri la rubrica per aggiornare la vista.'}
   }else if(['created','updated','deleted'].includes(actionType)){
     status.textContent=actionType==='deleted'?'Appuntamento eliminato. Sincronizzo Google…':actionType==='updated'?'Appuntamento aggiornato. Sincronizzo Google…':'Appuntamento salvato in Giemia. Aggiorno il calendario e provo la sincronizzazione Google…';
-    try{await syncGoogleCalendar(false);await pullCloudEvents();status.textContent=actionType==='deleted'?'Appuntamento eliminato. Giemia Calendar è aggiornato.':actionType==='updated'?'Appuntamento aggiornato. Giemia Calendar è aggiornato.':'Appuntamento salvato. Giemia Calendar è aggiornato.'}
+    try{await syncGoogleCalendar(false);await pullCloudEvents();status.textContent=actionType==='deleted'?'Appuntamento eliminato. Giemia Calendario è aggiornato.':actionType==='updated'?'Appuntamento aggiornato. Giemia Calendario è aggiornato.':'Appuntamento salvato. Giemia Calendario è aggiornato.'}
     catch(syncErr){console.warn('Giemia AI: aggiornamento calendario dopo l’operazione',syncErr);status.textContent='Modifica salvata in Giemia. La sincronizzazione può essere riprovata dal pulsante Google.'}
   }else status.textContent='Giemia è pronta. Puoi continuare la conversazione.';
  }catch(err){
